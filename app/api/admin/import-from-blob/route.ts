@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { del } from "@vercel/blob";
 import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
 import { importAndSwap } from "@/lib/import/atomicSwap";
@@ -62,6 +62,30 @@ export async function POST(request: NextRequest) {
   const ms = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
   const encoder = new TextEncoder();
 
+  // CACHE FLUSHING MUST NOT HAPPEN INSIDE THE STREAM BELOW. Next collects a
+  // route handler's revalidateTag/revalidatePath calls at the moment the
+  // handler RETURNS its Response — and this handler returns immediately, with
+  // the import still to run inside the stream. A flush called from in there is
+  // queued after the collection has already happened and is silently dropped.
+  // It went unnoticed while the caches expired within the hour; once they were
+  // made to last a week, an upload left the "Last updated" date, the track
+  // count and every RKR-number lookup (the modification log's links) stale for
+  // a week — the lookups pointing at row ids the import had replaced, so they
+  // 404'd. after() is Next's supported hook for work after the response: its
+  // callbacks run once the stream closes, and flushes queued in them ARE
+  // applied. It waits on `importSettled` rather than the stream alone so that a
+  // closed browser tab can't make it flush before the import has finished.
+  let touchedCatalogue = false;
+  let settle!: () => void;
+  const importSettled = new Promise<void>((resolve) => (settle = resolve));
+  after(async () => {
+    await importSettled;
+    // Flush everything (records, search, browse, the status line) so the new
+    // data is served immediately rather than after each cache's TTL. Also
+    // after a failed or partial pass: some batches may already be committed.
+    if (touchedCatalogue) await revalidateCatalogue();
+  });
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       // Emit one NDJSON event. Every progress line also goes to the server logs
@@ -93,13 +117,10 @@ export async function POST(request: NextRequest) {
         // load on an empty database has nothing to diff against, so fall back
         // to a full build for that one case.
         const useDiff = await canDiff();
+        touchedCatalogue = true;
         const result = useDiff
           ? await importDiff(buffer, log, { resume: isResume })
           : { ...(await importAndSwap(buffer, log)), complete: true as const };
-
-        // Flush all catalogue caches (records, search, browse, status) so the
-        // new data is served immediately rather than after each cache's TTL.
-        await revalidateCatalogue();
 
         // A full diff can span several passes; only delete the uploaded blob
         // once the import is fully complete (later passes re-fetch it).
@@ -122,6 +143,7 @@ export async function POST(request: NextRequest) {
         console.error(`[import ${ms()}] FAILED: ${message}`, err);
         send({ type: "error", message, elapsed: ms() });
       } finally {
+        settle();
         controller.close();
       }
     },
