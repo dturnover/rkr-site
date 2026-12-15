@@ -1,5 +1,6 @@
 const FIELDS: { name: string; label: string }[] = [
   { name: "artist", label: "Artist" },
+  { name: "artistCredit", label: "Artist Credit" },
   { name: "title", label: "Title" },
   { name: "label", label: "Label" },
   { name: "labelNumber", label: "Label No." },
@@ -16,8 +17,10 @@ const FIELDS: { name: string; label: string }[] = [
 
 export default function AdvancedSearchForm({
   values,
+  exact = false,
 }: {
   values: Record<string, string | undefined>;
+  exact?: boolean;
 }) {
   return (
     <form action="/advanced-search" method="GET" className="frame-double bg-paper p-5 sm:p-7">
@@ -36,6 +39,25 @@ export default function AdvancedSearchForm({
           </label>
         ))}
       </div>
+      {/* Whole-word matching. Without it a term matches inside longer words
+          ("Love" also finds "Lovers" and "Glove"), which is what lets a
+          partial name or catalogue number be found at all. */}
+      <label className="mt-5 flex items-start gap-2 font-body text-sm text-ink cursor-pointer">
+        <input
+          type="checkbox"
+          name="exact"
+          value="1"
+          defaultChecked={exact}
+          className="mt-0.5 accent-rasta-red"
+        />
+        <span>
+          <span className="font-semibold">Exact words</span>
+          <span className="text-ink-soft">
+            {" "}&mdash; match whole words only, so &ldquo;Love&rdquo; won&rsquo;t also bring back
+            &ldquo;Lovers&rdquo; or &ldquo;Glove&rdquo;
+          </span>
+        </span>
+      </label>
       <div className="mt-6 flex justify-center gap-3">
         <button
           type="submit"

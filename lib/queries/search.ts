@@ -279,6 +279,10 @@ const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
 
 export interface AdvancedSearchFields {
   artist?: string;
+  /** The artist exactly as printed on the label ("Alton Ellis & The Flames"),
+   * where it differs from the filing name. Searched separately — see
+   * creditCondition below for why it can't share the per-field map. */
+  artistCredit?: string;
   title?: string;
   label?: string;
   labelNumber?: string;
@@ -307,7 +311,9 @@ export interface AdvancedSearchFields {
 // (label, producer, country, format, year, genre, riddim, origin, notes)
 // have no distinct B-side column, so they're unchanged. When a field lists
 // more than one column the terms are OR'd within that field (see below).
-const CATALOG_FIELD_COLUMN: Record<keyof AdvancedSearchFields, string[]> = {
+type CatalogField = Exclude<keyof AdvancedSearchFields, "artistCredit">;
+
+const CATALOG_FIELD_COLUMN: Record<CatalogField, string[]> = {
   artist: ["artist", "b_side_artist"],
   title: ["title", "b_side_title"],
   label: ["label"],
@@ -328,7 +334,7 @@ const CATALOG_FIELD_COLUMN: Record<keyof AdvancedSearchFields, string[]> = {
 // column where one exists (exact match, not substring — but a "substring"
 // search on 1-2 characters is nearly meaningless anyway, and this is both
 // correct and fast, unlike the LIKE scan it replaces).
-const EXACT_FIELD_COLUMN: Record<keyof AdvancedSearchFields, { column: string; norm: boolean }> = {
+const EXACT_FIELD_COLUMN: Record<CatalogField, { column: string; norm: boolean }> = {
   artist: { column: "artist_norm", norm: true },
   title: { column: "title", norm: false },
   label: { column: "label_norm", norm: true },
@@ -352,6 +358,86 @@ const EXACT_FIELD_COLUMN: Record<keyof AdvancedSearchFields, { column: string; n
 // standard format for that field.
 const MIN_TRIGRAM_LENGTH = 3;
 
+// ── "Exact words" ─────────────────────────────────────────────────────────
+//
+// The trigram index matches any run of letters, which is what makes a partial
+// name or catalogue number findable — and also why "Love" in Title brings back
+// "Lovers", "Glove" and "Beloved" (a user asked for a way to cut that down).
+// With exact words on, the term must stand as whole words: "Love" matches
+// "Love Me Forever" and "Love, Peace & Unity", not "Lovers Rock".
+//
+// It's a filter on top of the normal search, not a different search: the
+// trigram index still finds the candidates — rows containing the term exactly
+// as typed — so the cost and speed are what they were. All that's left to
+// check is that the term isn't glued to more letters at either end, which a
+// GLOB character class does directly: `*[^letters]term[^letters]*` over the
+// text padded with a space each side. (Normalising the punctuation away in
+// SQL instead takes ~20 nested replace() calls, which overflows SQLite's
+// parser.) Apostrophes count as part of a word, so "Don" doesn't match
+// "Don't"; accented Latin letters do too, so "Caf" doesn't match "Café".
+const WORD_BOUNDARY = "[^a-z0-9'\u2019\u00c0-\u024f]";
+
+/** GLOB-escape: `*`, `?` and `[` are wildcards there, so each becomes a
+ * one-character class matching itself. */
+function globEscape(text: string): string {
+  return text.replace(/[*?[]/g, (c) => `[${c}]`);
+}
+
+/** WHERE fragment requiring the term as whole words in ANY of the columns. */
+function wordCondition(columns: string[], term: string): { sql: string; args: string[] } | null {
+  // lower() in SQLite only folds ASCII, so fold only ASCII here to agree.
+  const value = term.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+  if (!value) return null;
+  const pattern = `*${WORD_BOUNDARY}${globEscape(value)}${WORD_BOUNDARY}*`;
+  return {
+    sql: `(${columns
+      .map((c) => `(' ' || lower(coalesce(${c}, '')) || ' ') GLOB ?`)
+      .join(" OR ")})`,
+    args: columns.map(() => pattern),
+  };
+}
+
+// ── Artist Credit ─────────────────────────────────────────────────────────
+//
+// The A-side credit (artist_credit) is NOT in the trigram table, so it can't
+// join the per-field map above. It is, though, in records_fts — the
+// word-tokenized index behind the keyword box — so it's searched there: words
+// in order, the last one as a prefix ("alton ell" finds "Alton Ellis & The
+// Flames"), or with exact words on, whole words only. The B-side credit IS in
+// the trigram table, and is matched there too, the same way Artist covers both
+// sides. Adding artist_credit to the trigram table would make this uniform,
+// but changing an FTS5 table's columns means rebuilding it over the whole
+// catalogue on the live database; this needs no rebuild.
+function creditCondition(term: string, exact: boolean): { sql: string; args: string[] } | null {
+  const words = term
+    .replace(/["*]/g, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 12)
+    .join(" ");
+  if (!words) return null;
+  const parts = [`SELECT rowid FROM records_fts WHERE records_fts MATCH ?`];
+  const args = [`artist_credit : ${ftsQuoteTerm(words)}${exact ? "" : "*"}`];
+  const value = term.trim();
+  if (value.length >= MIN_TRIGRAM_LENGTH) {
+    const bMatch = `b_side_artist_credit : ${ftsQuoteTerm(value.toLowerCase())}`;
+    const bWords = exact ? wordCondition(["rb.b_side_artist_credit"], value) : null;
+    if (bWords) {
+      parts.push(
+        `SELECT c.rowid FROM records_catalog_fts c JOIN records rb ON rb.id = c.rowid
+          WHERE c.records_catalog_fts MATCH ? AND ${bWords.sql}`
+      );
+      args.push(bMatch, ...bWords.args);
+    } else {
+      parts.push(`SELECT rowid FROM records_catalog_fts WHERE records_catalog_fts MATCH ?`);
+      args.push(bMatch);
+    }
+  }
+  // One IN over a UNION, so SQLite drives the lookup from the (small) list of
+  // matching row ids rather than testing every record against two lists.
+  return { sql: `r.id IN (${parts.join(" UNION ")})`, args };
+}
+
 export function hasAnyField(fields: AdvancedSearchFields): boolean {
   return Object.values(fields).some((v) => v && v.trim() !== "");
 }
@@ -365,19 +451,21 @@ export const advancedSearch = unstable_cache(
   { tags: [CATALOGUE_TAG], revalidate: 3600 },
 );
 
-async function advancedSearchUncached(
+/** Uncached, for scripts/test-advanced-search.ts. Pages use advancedSearch. */
+export async function advancedSearchUncached(
   fields: AdvancedSearchFields,
-  opts: { sort?: string; dir?: string; page?: number }
+  opts: { sort?: string; dir?: string; page?: number; exact?: boolean }
 ): Promise<{ rows: RecordListRow[]; total: number }> {
   const client = await getClient();
   const page = opts.page ?? 1;
+  const exact = opts.exact === true;
 
   const matchParts: string[] = [];
   const exactWheres: string[] = [];
   const exactArgs: string[] = [];
 
   for (const [key, columns] of Object.entries(CATALOG_FIELD_COLUMN) as [
-    keyof AdvancedSearchFields,
+    CatalogField,
     string[]
   ][]) {
     const raw = fields[key];
@@ -397,6 +485,22 @@ async function advancedSearchUncached(
       // field matches either side while still AND-combining with other fields.
       const clause = columns.map((c) => `${c}:${quoted}`).join(" OR ");
       matchParts.push(columns.length > 1 ? `(${clause})` : clause);
+      if (exact) {
+        // Narrow the index's substring matches to whole words (see above).
+        const words = wordCondition(columns.map((c) => `r.${c}`), value);
+        if (words) {
+          exactWheres.push(words.sql);
+          exactArgs.push(...words.args);
+        }
+      }
+    }
+  }
+
+  if (fields.artistCredit && fields.artistCredit.trim() !== "") {
+    const credit = creditCondition(fields.artistCredit, exact);
+    if (credit) {
+      exactWheres.push(credit.sql);
+      exactArgs.push(...credit.args);
     }
   }
 
@@ -409,7 +513,8 @@ async function advancedSearchUncached(
 
   try {
     if (matchParts.length === 0) {
-      // Every field was a short-term exact match — no FTS table involved.
+      // No trigram-indexed field: only short exact lookups and/or the Artist
+      // Credit condition, which brings its own index (see creditCondition).
       const whereClause = exactWheres.join(" AND ");
       const totalRes = await client.execute({
         sql: `SELECT COUNT(*) AS c FROM records r WHERE ${whereClause}`,

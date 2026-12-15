@@ -13,6 +13,7 @@ export const maxDuration = 300;
 
 const FIELD_NAMES: (keyof AdvancedSearchFields)[] = [
   "artist",
+  "artistCredit",
   "title",
   "label",
   "labelNumber",
@@ -44,6 +45,8 @@ export default async function AdvancedSearchPage({
   const sort = first(sp.sort) ?? "";
   const dir = first(sp.dir) ?? "asc";
   const page = parsePage(first(sp.page));
+  // "Exact words" — whole-word matching (see wordCondition in search.ts).
+  const exact = first(sp.exact) === "1";
 
   const fields: AdvancedSearchFields = {};
   const formValues: Record<string, string | undefined> = {};
@@ -70,7 +73,7 @@ export default async function AdvancedSearchPage({
   const throttled = hasQuery && !(await allowSearch());
 
   const { rows, total } = hasQuery && !throttled
-    ? await advancedSearch(fields, { sort, dir, page })
+    ? await advancedSearch(fields, { sort, dir, page, exact })
     : { rows: [], total: 0 };
 
   return (
@@ -80,7 +83,7 @@ export default async function AdvancedSearchPage({
         <p className="font-body text-ink-soft mb-6 text-center">
           Combine any of the fields below &mdash; all filled fields must match.
         </p>
-        <AdvancedSearchForm values={formValues} />
+        <AdvancedSearchForm values={formValues} exact={exact} />
       </div>
 
       {!hasQuery && wasSubmitted && (

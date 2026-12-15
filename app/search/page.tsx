@@ -22,6 +22,7 @@ export const maxDuration = 300;
 
 const FIELD_LABELS: Record<keyof AdvancedSearchFields, string> = {
   artist: "Artist",
+  artistCredit: "Artist Credit",
   title: "Title",
   label: "Label",
   labelNumber: "Label No.",

@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 const FIELD_OPTIONS: { value: string; label: string }[] = [
   { value: "keyword", label: "Keyword" },
   { value: "artist", label: "Artist" },
+  { value: "artistCredit", label: "Artist Credit" },
   { value: "title", label: "Title" },
   { value: "country", label: "Country" },
   { value: "label", label: "Label" },
