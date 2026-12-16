@@ -335,6 +335,6 @@ export const getDatabaseStatus = unstable_cache(
       hasPrevious: await tableExists(PREVIOUS_TABLE),
     };
   },
-  ["database-status"],
+  ["database-status-v2"],
   { tags: [CATALOGUE_SIZE_TAG], revalidate: 604_800 },
 );

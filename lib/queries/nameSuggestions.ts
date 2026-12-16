@@ -58,7 +58,7 @@ function loadNames(slug: FacetSlug): Promise<[string, number][]> {
       }
       return out;
     },
-    ["suggest-names-v1", slug],
+    ["suggest-names-v2", slug],
     { tags: [FACET_TAG], revalidate: 604_800 }
   )();
 }

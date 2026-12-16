@@ -263,7 +263,7 @@ function cachedSiblings(anchor: ReleaseAnchor): Promise<ReleaseSibling[]> {
   return unstable_cache(
     () => findReleaseSiblings(anchor),
     [
-      "release-siblings-v2",
+      "release-siblings-v3",
       String(anchor.id),
       anchor.label_number ?? "",
       anchor.b_side_label_number ?? "",

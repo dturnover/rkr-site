@@ -229,23 +229,35 @@ export async function getRecordNumberStats(): Promise<{ assigned: number; missin
  * which new record the orphaned number "really" means from artist/title/label —
  * would sometimes hand a reader a confidently wrong record, and in a reference
  * work a wrong answer is worse than a missing one. An orphaned number 404s. */
+async function lookupIdByNumber(n: number): Promise<number | null> {
+  const client = await getClient();
+  const res = await client.execute({
+    sql: `SELECT r.id AS id
+            FROM ${TABLE} n
+            JOIN records r ON r.record_key = n.record_key
+           WHERE n.number = ?
+           ORDER BY r.id
+           LIMIT 1`,
+    args: [n],
+  });
+  const id = res.rows[0]?.id;
+  return id == null ? null : Number(id);
+}
+
+/** The same lookup straight from the database, bypassing the cache. Only for
+ * the record page's last check before it answers "Not Found" — see
+ * resolveRecord in lib/recordRoute.ts. Throws on a database error. */
+export function getRecordIdByNumberUncached(n: number): Promise<number | null> {
+  return lookupIdByNumber(n);
+}
+
 function cachedIdByNumber(n: number): Promise<number | null> {
   return unstable_cache(
-    async (): Promise<number | null> => {
-      const client = await getClient();
-      const res = await client.execute({
-        sql: `SELECT r.id AS id
-                FROM ${TABLE} n
-                JOIN records r ON r.record_key = n.record_key
-               WHERE n.number = ?
-               ORDER BY r.id
-               LIMIT 1`,
-        args: [n],
-      });
-      const id = res.rows[0]?.id;
-      return id == null ? null : Number(id);
-    },
-    ["record-id-by-number-v2", String(n)],
+    () => lookupIdByNumber(n),
+    // v3: the Dec 13 upload's flush was lost (see import-from-blob), leaving
+    // v2 entries pointing at row ids that import replaced. Bumping the
+    // version discards them on deploy instead of waiting out the week.
+    ["record-id-by-number-v3", String(n)],
     // The /records/RKR-… pages read this, so it must not carry CATALOGUE_TAG —
     // see RECORD_PAGES_TAG in lib/cacheTags.ts. A number starts pointing at a
     // different row on an import (changed records get new ids), which flushes

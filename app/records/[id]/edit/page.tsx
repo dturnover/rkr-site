@@ -4,12 +4,11 @@ import { notFound, redirect } from "next/navigation";
 import TrackDetailCard from "@/components/TrackDetailCard";
 import EditorPanel from "@/components/EditorPanel";
 import ReleaseTracks from "@/components/ReleaseTracks";
-import { getRecordById } from "@/lib/queries/records";
 import { getSession } from "@/lib/auth/requireAdmin";
 import { computeRecordKey, getRecordLog } from "@/lib/editor/overlay";
 import { deriveReleaseBase, findStubMismatches, getReleaseSiblings } from "@/lib/releaseGroup";
 import { findBSideEntry } from "@/lib/queries/bSideEntry";
-import { resolveRecordId } from "@/lib/recordRoute";
+import { resolveRecord } from "@/lib/recordRoute";
 import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
 import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 
@@ -39,11 +38,10 @@ export default async function EditRecordPage({
   if (!session) redirect("/admin");
 
   const { id } = await params;
-  const recordId = await resolveRecordId(id);
-  if (recordId == null) notFound();
-
-  const record = await getRecordById(recordId);
-  if (!record) notFound();
+  // Same self-healing lookup as the record page (see resolveRecord).
+  const resolved = await resolveRecord(id);
+  if (!resolved) notFound();
+  const { record } = resolved;
 
   const sp = await searchParams;
   const saved = first(sp.saved);

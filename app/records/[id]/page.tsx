@@ -3,9 +3,8 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import TrackDetailCard from "@/components/TrackDetailCard";
 import ReleaseTracks from "@/components/ReleaseTracks";
-import { getRecordById } from "@/lib/queries/records";
 import { deriveReleaseBase, getReleaseSiblings } from "@/lib/releaseGroup";
-import { canonicalRecordNumberSegment, resolveRecordId } from "@/lib/recordRoute";
+import { canonicalRecordNumberSegment, resolveRecord } from "@/lib/recordRoute";
 import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 
 // This page is CACHED, and everything about it is shaped by that.
@@ -63,10 +62,9 @@ export async function generateMetadata({
   const { id } = await params;
   // The page itself redirects loose spellings; don't spend reads titling them.
   if (canonicalRecordNumberSegment(id)) return {};
-  const recordId = await resolveRecordId(id);
-  if (recordId == null) return {};
-  const record = await getRecordById(recordId);
-  if (!record) return {};
+  const resolved = await resolveRecord(id);
+  if (!resolved) return {};
+  const { id: recordId, record } = resolved;
 
   const artist = record.artist?.trim();
   const title = record.title?.trim();
@@ -110,14 +108,14 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
   // No database read: the canonical form is computed from the text alone.
   const canonical = canonicalRecordNumberSegment(id);
   if (canonical) permanentRedirect(`/records/${canonical}`);
-  const recordId = await resolveRecordId(id);
-  // Null covers both an unreadable segment and a catalogue number whose record
-  // is no longer in the catalogue — see getRecordIdByNumber for why an orphaned
-  // number is a 404 rather than a best guess at what it used to mean.
-  if (recordId == null) notFound();
-
-  const record = await getRecordById(recordId);
-  if (!record) notFound();
+  // Null covers an unreadable segment, a row id that's gone, and a catalogue
+  // number whose record is no longer in the catalogue — see
+  // getRecordIdByNumber for why an orphaned number is a 404 rather than a best
+  // guess at what it used to mean. resolveRecord re-checks a number against
+  // the database before giving up, so a stale cache can't cause the 404.
+  const resolved = await resolveRecord(id);
+  if (!resolved) notFound();
+  const { record } = resolved;
 
   // A 12" or EP is entered as two rows sharing a base label number, so the
   // other half of the record has to be found and shown alongside it. Format

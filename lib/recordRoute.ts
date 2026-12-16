@@ -1,4 +1,10 @@
-import { formatRecordNumber, getRecordIdByNumber, parseRecordNumber } from "@/lib/recordNumbers";
+import {
+  formatRecordNumber,
+  getRecordIdByNumber,
+  getRecordIdByNumberUncached,
+  parseRecordNumber,
+} from "@/lib/recordNumbers";
+import { getRecordById } from "@/lib/queries/records";
 import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 
 // A record is reachable by two different names in this one URL segment:
@@ -34,6 +40,31 @@ export async function resolveRecordId(segment: string): Promise<number | null> {
   if (!/^[1-9]\d{0,9}$/.test(segment)) return null;
   const rowId = Number(segment);
   return Number.isSafeInteger(rowId) ? rowId : null;
+}
+
+/** The record a /records/<segment> URL shows, or null for "Not Found".
+ *
+ * Self-healing for catalogue numbers. "RKR-065281 → row 1234" is cached for a
+ * week, and an import gives corrected records new row ids. When a flush is
+ * missed — the Dec 13 upload's was, and the compiler found the modification
+ * log's links answering "Not Found" for days — the cached id points at a row
+ * that no longer exists. So before a NUMBER is declared missing, ask the
+ * database once, uncached. It costs one indexed lookup, only on the way to a
+ * 404, and the page it then renders is what gets cached. A plain row id gets
+ * no second look: a row id that's gone really is gone. */
+export async function resolveRecord(
+  segment: string
+): Promise<{ id: number; record: NonNullable<Awaited<ReturnType<typeof getRecordById>>> } | null> {
+  const id = await resolveRecordId(segment);
+  const record = id != null ? await getRecordById(id) : null;
+  if (id != null && record) return { id, record };
+
+  const n = parseRecordNumber(segment);
+  if (n == null || !(await isEnabled(FLAG_RECORD_NUMBERS))) return null;
+  const fresh = await getRecordIdByNumberUncached(n).catch(() => null);
+  if (fresh == null || fresh === id) return null;
+  const freshRecord = await getRecordById(fresh);
+  return freshRecord ? { id: fresh, record: freshRecord } : null;
 }
 
 /** The one spelling of a catalogue-number URL: "RKR-000123".

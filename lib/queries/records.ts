@@ -98,7 +98,7 @@ async function getRecordByIdUncached(id: number): Promise<RecordDetail | null> {
  * page and every cache its render touches. Writes flush it by tag, so
  * freshness never depended on the window. */
 export function getRecordById(id: number): Promise<RecordDetail | null> {
-  return unstable_cache(() => getRecordByIdUncached(id), ["record-by-id-v4", String(id)], {
+  return unstable_cache(() => getRecordByIdUncached(id), ["record-by-id-v5", String(id)], {
     tags: [RECORD_PAGES_TAG, recordTag(id)],
     revalidate: 604_800,
   })();
