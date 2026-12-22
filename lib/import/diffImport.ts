@@ -1,6 +1,7 @@
 import { getClient } from "@/lib/db/client";
 import {
   CATALOG_FTS_COLUMNS,
+  CATALOG_FTS_SOURCE_EXPR,
   LIVE_TABLE,
   LIVE_FTS_TABLE,
   LIVE_CATALOG_FTS_TABLE,
@@ -15,7 +16,6 @@ import {
   CSV_FIELDS,
   FTS_COLUMNS,
   RECORD_INSERT_COLUMNS,
-  CATALOG_FTS_SOURCE_EXPR,
   contentHashOf,
   recordInsertValues,
   streamTargetRows,

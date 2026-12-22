@@ -5,7 +5,8 @@ import TrackDetailCard from "@/components/TrackDetailCard";
 import EditorPanel from "@/components/EditorPanel";
 import ReleaseTracks from "@/components/ReleaseTracks";
 import { getSession } from "@/lib/auth/requireAdmin";
-import { computeRecordKey, getRecordLog } from "@/lib/editor/overlay";
+import { getRecordLog } from "@/lib/editor/modLog";
+import { computeRecordKey } from "@/lib/recordKey";
 import { deriveReleaseBase, findStubMismatches, getReleaseSiblings } from "@/lib/releaseGroup";
 import { findBSideEntry } from "@/lib/queries/bSideEntry";
 import { resolveRecord } from "@/lib/recordRoute";
@@ -74,7 +75,7 @@ export default async function EditRecordPage({
     format: record.format,
     year: record.year,
   });
-  const log = await getRecordLog(computeRecordKey(record));
+  const log = await getRecordLog(record.record_key || computeRecordKey(record));
   // Where a paired entry's stub disagrees with this entry. Admin only: the
   // compiler judged this too fine-grained to put in front of editors, who would
   // read it as a fault on a record they didn't enter.

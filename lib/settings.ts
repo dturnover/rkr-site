@@ -1,5 +1,6 @@
 import { revalidateTag, unstable_cache } from "next/cache";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { SETTINGS_TAG } from "@/lib/cacheTags";
 
 // Switches an admin can throw WITHOUT a deploy.
@@ -52,27 +53,17 @@ export const FLAGS: Record<
   },
 };
 
-let ensured: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS site_settings (
-          key        TEXT PRIMARY KEY,
-          value      TEXT NOT NULL,
-          updated_at TEXT NOT NULL,
-          updated_by TEXT
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key        TEXT PRIMARY KEY,
+      value      TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    )
+  `);
+});
 
 async function loadAllUncached(): Promise<Record<string, boolean>> {
   await ensureTable();

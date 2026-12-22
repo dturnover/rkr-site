@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession, refreshEditorHint } from "@/lib/auth/requireAdmin";
 import { createRecord, EDITABLE_FIELDS, type EditableField } from "@/lib/editor/overlay";
 import { SECOND_SIDE_PREFIX } from "@/components/EditorRecordForm";
-import { revalidateCatalogue } from "@/lib/cacheTags";
+import { revalidateRecords } from "@/lib/cacheTags";
 
 export const maxDuration = 60;
 
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
   const second = readFields(form, SECOND_SIDE_PREFIX);
   const wantsPair = has(second, "title") || has(second, "artist");
 
-  let newId: number;
+  const ids: number[] = [];
   try {
     if (wantsPair) {
       for (const field of SHARED) {
@@ -77,18 +77,21 @@ export async function POST(request: NextRequest) {
       pointAt(first, second);
       pointAt(second, first);
 
-      newId = await createRecord(first, editor);
-      await createRecord(second, editor);
+      ids.push(await createRecord(first, editor));
+      ids.push(await createRecord(second, editor));
     } else {
-      newId = await createRecord(first, editor);
+      ids.push(await createRecord(first, editor));
     }
   } catch {
+    // The first of a pair may already be in; show it rather than hide it.
+    if (ids.length > 0) await revalidateRecords(ids, { countChanged: true });
     return NextResponse.redirect(new URL("/records/new?createError=1", request.url));
   }
 
-  await revalidateCatalogue(newId, { countChanged: true });
+  // Both entries of a pair: each has its own number and release to refresh.
+  await revalidateRecords(ids, { countChanged: true });
 
   return NextResponse.redirect(
-    new URL(`/records/${newId}/edit?created=${wantsPair ? "pair" : "1"}`, request.url)
+    new URL(`/records/${ids[0]}/edit?created=${wantsPair ? "pair" : "1"}`, request.url)
   );
 }

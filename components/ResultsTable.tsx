@@ -69,7 +69,6 @@ export default function ResultsTable({
   dir,
   searchParams,
   emptyMessage,
-  resultsHref,
 }: {
   rows: RecordListRow[];
   total: number;
@@ -78,12 +77,6 @@ export default function ResultsTable({
   dir: string;
   searchParams: URLSearchParams;
   emptyMessage?: string;
-  /** This results page's own URL (path + query), so record links can carry
-   * a `back` param — without it, paging through dozens of matching records
-   * meant relying entirely on the browser Back button, which loses your
-   * exact scroll position and doesn't work at all if the record was opened
-   * in a new tab (confirmed as a real friction point by UAT testing). */
-  resultsHref?: string;
 }) {
   if (rows.length === 0) {
     // total > 0 here means there ARE matching records — the requested page
@@ -189,7 +182,7 @@ export default function ResultsTable({
                   const href =
                     value && col.link && !uncertain
                       ? col.link.type === "record"
-                        ? `/records/${row.id}${resultsHref ? `?back=${encodeURIComponent(resultsHref)}` : ""}`
+                        ? `/records/${row.id}`
                         : facetLink(col.link.slug, String(value))
                       : null;
                   return (

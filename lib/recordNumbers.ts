@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { RECORD_PAGES_TAG, numberTag } from "@/lib/cacheTags";
 
 // Permanent catalogue numbers — the "RKR-000123" a collector can quote in an
@@ -24,7 +25,7 @@ import { RECORD_PAGES_TAG, numberTag } from "@/lib/cacheTags";
 // be discarded along with it. Nothing in lib/import/atomicSwap.ts touches this
 // table, which is the point.
 //
-// Keyed by `record_key` (lib/editor/overlay.ts computeRecordKey: matrix number,
+// Keyed by `record_key` (lib/recordKey.ts computeRecordKey: matrix number,
 // else label no + artist + title) because that is the only identity the
 // catalogue carries that survives a rebuild.
 
@@ -35,31 +36,21 @@ const TABLE = "record_numbers";
  * lines up in a column. Parsing accepts either form — see parseRecordNumber. */
 const DIGITS = 6;
 
-let ensured: Promise<void> | null = null;
-
-export function ensureRecordNumbersTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      // `number` is UNIQUE (which is itself an index, so the reverse lookup
-      // number → key is indexed without declaring a second one). Numbers are
-      // never reused: nothing here ever DELETEs, so a record that leaves the
-      // catalogue takes its number out of circulation with it rather than
-      // handing it to some unrelated record later.
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS ${TABLE} (
-          record_key  TEXT PRIMARY KEY,
-          number      INTEGER NOT NULL UNIQUE,
-          assigned_at TEXT NOT NULL
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+export const ensureRecordNumbersTable = ensureOnce(async () => {
+  const client = await getClient();
+  // `number` is UNIQUE (which is itself an index, so the reverse lookup
+  // number → key is indexed without declaring a second one). Numbers are
+  // never reused: nothing here ever DELETEs, so a record that leaves the
+  // catalogue takes its number out of circulation with it rather than
+  // handing it to some unrelated record later.
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS ${TABLE} (
+      record_key  TEXT PRIMARY KEY,
+      number      INTEGER NOT NULL UNIQUE,
+      assigned_at TEXT NOT NULL
+    )
+  `);
+});
 
 /** "RKR-000123". */
 export function formatRecordNumber(n: number): string {
@@ -147,9 +138,6 @@ export async function assignMissingRecordNumbersDetailed(): Promise<{
   };
 }
 
-/** How many records have a number and how many are still waiting — for the
- * admin page, so the compiler can see the feature is actually populated
- * rather than having to take it on trust. */
 /** Give one record its catalogue number now, rather than at the next upload.
  *
  * For records editors create on the site. Numbers were only ever handed out at
@@ -195,6 +183,9 @@ export async function assignRecordNumber(recordKey: string): Promise<number | nu
   return final.rows[0]?.number == null ? null : Number(final.rows[0].number);
 }
 
+/** How many records have a number and how many are still waiting — for the
+ * admin page, so the compiler can see the feature is actually populated
+ * rather than having to take it on trust. */
 export async function getRecordNumberStats(): Promise<{ assigned: number; missing: number }> {
   await ensureRecordNumbersTable();
   const client = await getClient();
@@ -220,7 +211,8 @@ export async function getRecordNumberStats(): Promise<{ assigned: number; missin
  *
  * Returns null when the number's record_key is no longer in the catalogue.
  * That happens when the compiler changes a record's MATRIX NUMBER in his
- * spreadsheet: computeRecordKey is derived from the matrix number when there
+ * spreadsheet without it having been corrected here first (if it was, the
+ * number follows: see findMovedKeys in lib/editor/identity.ts). computeRecordKey is derived from the matrix number when there
  * is one, so editing it makes the record a different record as far as this
  * table is concerned, and it draws a fresh number on the next import while the
  * old number is left pointing at nothing.

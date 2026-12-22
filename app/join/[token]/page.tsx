@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getInvite, isInviteUsable } from "@/lib/auth/invites";
 import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
+import Banner from "@/components/Banner";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true },
@@ -8,11 +9,6 @@ export const metadata: Metadata = {
 
 const inputClass =
   "border border-paper-stain bg-paper px-2 py-1.5 font-body text-ink focus:outline-none focus:border-rasta-red";
-
-function Banner({ children, tone }: { children: React.ReactNode; tone: "good" | "bad" }) {
-  const colors = tone === "good" ? "border-rasta-green text-rasta-green" : "border-error text-error";
-  return <div className={`border-2 ${colors} bg-paper px-4 py-3 font-body mb-6`}>{children}</div>;
-}
 
 export default async function JoinPage({
   params,

@@ -68,7 +68,15 @@ export async function acquireLock(opts?: {
     const stale = !lockedAt || Date.now() - new Date(lockedAt).getTime() > STALE_LOCK_MS;
 
     if (stale) {
-      if (lockedAt) await client.execute(`DELETE FROM ${LOCK_TABLE} WHERE id = 1`);
+      // Only the exact stale lock we just looked at. Unconditionally, two
+      // waiting imports could each see it stale and the second would delete the
+      // first's brand-new lock, leaving both running at once.
+      if (lockedAt) {
+        await client.execute({
+          sql: `DELETE FROM ${LOCK_TABLE} WHERE id = 1 AND locked_at = ?`,
+          args: [lockedAt],
+        });
+      }
       try {
         await client.execute(`INSERT INTO ${LOCK_TABLE} (id, locked_at) VALUES (1, ?)`, [
           new Date().toISOString(),

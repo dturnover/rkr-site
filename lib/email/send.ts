@@ -77,9 +77,6 @@ export function joinUrl(token: string): string {
   return `${SITE_URL}/join/${token}`;
 }
 
-/** Back-compat alias — the admin panel labels these links "invite links". */
-export const inviteUrl = joinUrl;
-
 export async function sendInviteEmail(args: {
   to: string;
   displayName: string;

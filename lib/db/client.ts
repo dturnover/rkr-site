@@ -1,8 +1,6 @@
 import path from "node:path";
 import fs from "node:fs";
 import { createClient, type Client } from "@libsql/client";
-import { drizzle } from "drizzle-orm/libsql";
-import * as schema from "./schema";
 
 const DATA_DIR = path.resolve(process.cwd(), "data");
 
@@ -43,8 +41,4 @@ export async function getClient(): Promise<Client> {
   }
   await g.rkrClientReady;
   return g.rkrClient;
-}
-
-export async function getDb() {
-  return drizzle(await getClient(), { schema });
 }

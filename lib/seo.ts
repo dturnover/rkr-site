@@ -6,7 +6,7 @@ import { getClient } from "@/lib/db/client";
 
 // Google caps a single sitemap at 50,000 URLs. Stay under it with headroom for
 // the handful of static entries that ride along in chunk 0.
-export const RECORDS_PER_SITEMAP = 45000;
+const RECORDS_PER_SITEMAP = 45000;
 
 // Chunks are id RANGES, not "the nth 45,000 rows".
 //

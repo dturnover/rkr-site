@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 
 // A worklist of songs whose matrix number is recorded one way on their own
 // entry and another way where they appear as somebody else's B side.
@@ -58,7 +59,7 @@ export interface MatrixMismatch {
  * returned as written. The compiler's rule of thumb is that matrix numbers
  * agree through the letter-and-number stem ("DSR 1234") and diverge after it,
  * so showing the shared part makes the actual difference obvious. */
-export function sharedPrefixOf(a: string, b: string): string {
+function sharedPrefixOf(a: string, b: string): string {
   const x = a.trim();
   const y = b.trim();
   let i = 0;
@@ -81,19 +82,10 @@ const DISMISS_TABLE = `
     dismissed_at  TEXT NOT NULL
   )`;
 
-let dismissEnsured: Promise<void> | null = null;
-function ensureDismissTable(): Promise<void> {
-  if (!dismissEnsured) {
-    dismissEnsured = (async () => {
-      const client = await getClient();
-      await client.execute(DISMISS_TABLE);
-    })().catch((err) => {
-      dismissEnsured = null;
-      throw err;
-    });
-  }
-  return dismissEnsured;
-}
+const ensureDismissTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(DISMISS_TABLE);
+});
 
 /** Identifies one divergence across imports.
  *
@@ -103,7 +95,7 @@ function ensureDismissTable(): Promise<void> {
  * matrix values are included deliberately: setting a divergence aside is a
  * judgement about THESE values, so if either is edited afterwards the pair is
  * a new question and comes back. */
-export function dismissKeyOf(parts: {
+function dismissKeyOf(parts: {
   ownKey: string | null;
   stubKey: string | null;
   ownMatrix: string;

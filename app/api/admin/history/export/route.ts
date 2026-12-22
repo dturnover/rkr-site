@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
+import { isAdmin } from "@/lib/auth/requireAdmin";
 import { canReconstructBefore, reconstructBeforeImport } from "@/lib/import/importHistory";
 import { writeRowsToXlsx } from "@/lib/import/exportFormat";
 
@@ -11,7 +11,7 @@ export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

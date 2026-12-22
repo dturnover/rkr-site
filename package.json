@@ -15,14 +15,16 @@
     "test:cleared-fields": "tsx scripts/test-cleared-fields.ts",
     "test:fuzzy": "tsx scripts/test-fuzzy.ts",
     "test:matrix-dismissals": "tsx scripts/test-matrix-dismissals.ts",
-    "test:advanced-search": "tsx scripts/test-advanced-search.ts"
+    "test:advanced-search": "tsx scripts/test-advanced-search.ts",
+    "test:record-identity": "tsx scripts/test-record-identity.ts",
+    "test:keyword-sort": "tsx scripts/test-keyword-sort.ts",
+    "test": "for t in bside-entry moved-key cleared-fields fuzzy matrix-dismissals advanced-search record-identity keyword-sort; do npm run -s test:$t || exit 1; done"
   },
   "dependencies": {
     "@libsql/client": "^0.17.4",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.8.2",
     "csv-parse": "^7.0.1",
-    "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
     "iconv-lite": "^0.7.3",
     "next": "16.4.6",

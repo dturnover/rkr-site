@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
+import { isAdmin } from "@/lib/auth/requireAdmin";
 import { restorePrevious } from "@/lib/import/atomicSwap";
 import { revalidateCatalogue } from "@/lib/cacheTags";
 
 export async function POST(request: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isAdmin())) {
     return NextResponse.redirect(new URL("/admin?error=unauthorized", request.url));
   }
 

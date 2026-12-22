@@ -231,7 +231,11 @@ const AI_CRAWLERS = [
 // Not catalogue content — no crawler has any business here. The editor and
 // admin pages additionally send a noindex header (see their page metadata),
 // which is what actually keeps them out of search results if a URL leaks.
-const PRIVATE_PATHS = ["/admin", "/api/", "/mod-log", "/records/new"];
+//
+// /records/*/edit matters for cost: every record page links to one, each needs
+// a function to run just to bounce a crawler to the sign-in page, and there are
+// 135k of them. The links are rel="nofollow", which many crawlers ignore.
+const PRIVATE_PATHS = ["/admin", "/api/", "/mod-log", "/records/new", "/records/*/edit"];
 
 // Sorted and paginated views of the SAME rows. Every sortable column header
 // is a distinct URL, and sorting a large facet is a full table sort — tens of
@@ -240,7 +244,13 @@ const PRIVATE_PATHS = ["/admin", "/api/", "/mod-log", "/records/new"];
 // catalogue itself, and they are duplicate content Google does not want
 // indexed anyway. The records, browse indexes and facet pages themselves stay
 // fully open; only the re-orderings of them are refused.
-const REORDERED_VIEWS = ["/*?sort=", "/*?dir=", "/*?page=", "/search?"];
+//
+// `/*?back=` is every listing link the site used to emit: the same record under
+// a different URL for each results page it appeared on.
+const REORDERED_VIEWS = [
+  "/*?sort=", "/*?dir=", "/*?page=", "/*&sort=", "/*&page=", "/*?back=",
+  "/search?", "/advanced-search?",
+];
 
 // Crawlers that put the catalogue in front of people looking for it. Exempt
 // from the Crawl-delay applied to everything else — slowing these down only

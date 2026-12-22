@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 
 // One-time account links, used for two purposes that share identical mechanics
 // (random token → set a password → token consumed):
@@ -15,38 +16,29 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export type InvitePurpose = "invite" | "reset";
 
-let ensured: Promise<void> | null = null;
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS editor_invites (
-          token         TEXT PRIMARY KEY,
-          email         TEXT NOT NULL,
-          display_name  TEXT NOT NULL,
-          created_at    TEXT NOT NULL,
-          expires_at    TEXT NOT NULL,
-          accepted_at   TEXT
-        )
-      `);
-      // Older tables predate the reset purpose; existing rows are all invites.
-      const info = await client.execute(`PRAGMA table_info(editor_invites)`);
-      const hasPurpose = info.rows.some(
-        (r) => String((r as unknown as { name: string }).name) === "purpose"
-      );
-      if (!hasPurpose) {
-        await client.execute(
-          `ALTER TABLE editor_invites ADD COLUMN purpose TEXT NOT NULL DEFAULT 'invite'`
-        );
-      }
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS editor_invites (
+      token         TEXT PRIMARY KEY,
+      email         TEXT NOT NULL,
+      display_name  TEXT NOT NULL,
+      created_at    TEXT NOT NULL,
+      expires_at    TEXT NOT NULL,
+      accepted_at   TEXT
+    )
+  `);
+  // Older tables predate the reset purpose; existing rows are all invites.
+  const info = await client.execute(`PRAGMA table_info(editor_invites)`);
+  const hasPurpose = info.rows.some(
+    (r) => String((r as unknown as { name: string }).name) === "purpose"
+  );
+  if (!hasPurpose) {
+    await client.execute(
+      `ALTER TABLE editor_invites ADD COLUMN purpose TEXT NOT NULL DEFAULT 'invite'`
+    );
   }
-  return ensured;
-}
+});
 
 export interface Invite {
   token: string;

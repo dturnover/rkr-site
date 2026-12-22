@@ -2,27 +2,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSession } from "@/lib/auth/requireAdmin";
-import { listFieldEdits, listDeletedRecords, listEditorNames } from "@/lib/editor/overlay";
+import { listEditorNames } from "@/lib/editor/modLog";
+import { listFieldEdits, listDeletedRecords } from "@/lib/editor/overlay";
 import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
 import LocalTime from "@/components/LocalTime";
+import { FIELD_LABELS } from "@/lib/recordValues";
+import Banner from "@/components/Banner";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true },
 };
-
-const FIELD_LABEL: Record<string, string> = {
-  artist: "Artist", artist_credit: "Artist Credit", title: "Title", title_credit: "Title Credit",
-  matrix_number: "Matrix No.", label_number: "Label No.", label: "Label", country: "Country",
-  format: "Format", producer: "Producer", year: "Year", riddim: "Riddim", version: "Version",
-  genre: "Genre", notes: "Notes", song_origin: "Song Origin", additions: "Additions",
-  b_side_artist: "B-Side Artist", b_side_artist_credit: "B-Side Artist Credit", b_side_title: "B-Side Title",
-  b_side_title_credit: "B-Side Title Credit", b_side_matrix_number: "B-Side Matrix No.", b_side_label_number: "B-Side Label No.",
-};
-
-function Banner({ children, tone }: { children: React.ReactNode; tone: "good" | "warn" }) {
-  const colors = tone === "good" ? "border-rasta-green text-rasta-green" : "border-rasta-gold text-ink";
-  return <div className={`border-2 ${colors} bg-paper px-4 py-3 font-body mb-6`}>{children}</div>;
-}
 
 const dash = <span className="text-ink-soft">&mdash;</span>;
 
@@ -115,7 +104,7 @@ export default async function EditsPage({
                       e.record_label || <span className="text-ink-soft text-xs">{e.record_key}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-ink-soft">{FIELD_LABEL[e.field] ?? e.field}</td>
+                  <td className="px-3 py-2 text-ink-soft">{FIELD_LABELS[e.field] ?? e.field}</td>
                   <td className="px-3 py-2">
                     {e.has_base ? (e.base_value ? <span className="text-ink">{e.base_value}</span> : <span className="text-ink-soft italic">(blank)</span>) : <span className="text-ink-soft text-xs italic">unknown</span>}
                   </td>

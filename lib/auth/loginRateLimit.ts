@@ -1,4 +1,5 @@
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 
 // Database-backed brute-force guard for the login endpoint.
 //
@@ -40,27 +41,17 @@ function maxAttemptsFor(key: string): number {
   return key === BOOTSTRAP_KEY ? BOOTSTRAP_MAX_ATTEMPTS : MAX_ATTEMPTS;
 }
 
-let ensured: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS login_attempts (
-          key          TEXT PRIMARY KEY,
-          failures     INTEGER NOT NULL,
-          window_start INTEGER NOT NULL,
-          locked_until INTEGER NOT NULL DEFAULT 0
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      key          TEXT PRIMARY KEY,
+      failures     INTEGER NOT NULL,
+      window_start INTEGER NOT NULL,
+      locked_until INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+});
 
 export function loginKeys(ip: string, email: string): string[] {
   const keys = [`ip:${ip}`];

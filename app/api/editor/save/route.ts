@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession, refreshEditorHint } from "@/lib/auth/requireAdmin";
 import {
-  applyFieldEditsDetailed,
+  applyFieldEdits,
   EDITABLE_FIELDS,
   type EditableField,
   type FieldChange,
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
 
   let changes: FieldChange[] = [];
   try {
-    changes = await applyFieldEditsDetailed(recordId, incoming, {
+    changes = await applyFieldEdits(recordId, incoming, {
       uid: session.uid,
       name: session.name,
     });

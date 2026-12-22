@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { CATALOGUE_TAG, TYPOS_TAG } from "@/lib/cacheTags";
 import type { EditableField } from "@/lib/editor/overlay";
 
@@ -59,25 +60,16 @@ function keyOf(s: string): string {
 
 const dismissKey = (field: string, value: string) => `${field} ${value}`;
 
-let ensured: Promise<void> | null = null;
-function ensureDismissTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS dismissed_typos (
-          field TEXT NOT NULL,
-          value TEXT NOT NULL,
-          PRIMARY KEY (field, value)
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+const ensureDismissTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS dismissed_typos (
+      field TEXT NOT NULL,
+      value TEXT NOT NULL,
+      PRIMARY KEY (field, value)
+    )
+  `);
+});
 
 async function getDismissed(): Promise<Set<string>> {
   await ensureDismissTable();
@@ -199,13 +191,13 @@ export async function applyCategoryCorrection(
   const ids: number[] = [];
   for (const row of res.rows) {
     const id = Number((row as unknown as { id: number }).id);
-    const n = await applyFieldEdits(
+    const changes = await applyFieldEdits(
       id,
       { [field]: suggested } as Partial<Record<EditableField, string | null>>,
       editor
     );
-    changed += n;
-    if (n > 0) ids.push(id);
+    changed += changes.length;
+    if (changes.length > 0) ids.push(id);
   }
   return { changed, ids };
 }

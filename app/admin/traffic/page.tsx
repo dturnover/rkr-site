@@ -21,7 +21,6 @@ export default async function TrafficPage({
 
   const cleared = first((await searchParams).cleared) === "1";
   const blocks = await listCrawlBlocks();
-  const now = Date.now();
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -68,14 +67,14 @@ export default async function TrafficPage({
             </thead>
             <tbody className="font-body">
               {blocks.map((b) => {
-                const active = b.blocked_until > now;
+                const active = b.minutesLeft > 0;
                 return (
                   <tr key={b.ip} className="border-b border-paper-stain/60 align-top">
                     <td className="px-3 py-2 text-ink font-mono text-xs">{b.ip}</td>
                     <td className="px-3 py-2">
                       {active ? (
                         <span className="text-error">
-                          paused, {Math.ceil((b.blocked_until - now) / 60_000)} min left
+                          paused, {b.minutesLeft} min left
                         </span>
                       ) : (
                         <span className="text-ink-soft">expired</span>

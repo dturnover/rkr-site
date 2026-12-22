@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/requireAdmin";
-import { setLogNote, setLogReviewed } from "@/lib/editor/overlay";
+import { setLogNote, setLogReviewed } from "@/lib/editor/modLog";
 
 // The compiler's review pass over the modification log: ticking entries off as
 // checked, and leaving a note for the editor who made the change. Both are the

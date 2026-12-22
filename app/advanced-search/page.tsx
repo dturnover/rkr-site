@@ -1,32 +1,22 @@
 import AdvancedSearchForm from "@/components/AdvancedSearchForm";
 import ResultsTable from "@/components/ResultsTable";
-import { advancedSearch, hasAnyField, type AdvancedSearchFields } from "@/lib/queries/search";
-import { parsePage } from "@/lib/queries/shared";
+import {
+  SEARCH_FIELD_LABELS,
+  advancedSearch,
+  hasAnyField,
+  type AdvancedSearchFields,
+} from "@/lib/queries/search";
+import { parseListView } from "@/lib/queries/shared";
 import { toURLSearchParams, first, type RawSearchParams } from "@/lib/searchParamsUtil";
 import { reorderedViewMetadata } from "@/lib/reorderedView";
 import { allowSearch } from "@/lib/searchThrottle";
+import { checkCrawlGuard, RESULTS_PAGE_WEIGHT } from "@/lib/crawlGuard";
+import { CrawlBlocked, CrawlWarning } from "@/components/CrawlNotice";
 
-// Single-field substring LIKE scans (no compound/trigram index available yet)
-// can take up to ~100s on the current Turso database for common fields —
-// well past Vercel's default function duration. See lib/queries/search.ts.
+// Headroom for a slow database; searches normally take well under a second.
 export const maxDuration = 300;
 
-const FIELD_NAMES: (keyof AdvancedSearchFields)[] = [
-  "artist",
-  "artistCredit",
-  "title",
-  "label",
-  "labelNumber",
-  "matrixNumber",
-  "producer",
-  "country",
-  "format",
-  "year",
-  "genre",
-  "riddim",
-  "origin",
-  "notes",
-];
+const FIELD_NAMES = Object.keys(SEARCH_FIELD_LABELS) as (keyof AdvancedSearchFields)[];
 
 export async function generateMetadata({
   searchParams,
@@ -42,9 +32,7 @@ export default async function AdvancedSearchPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   const sp = await searchParams;
-  const sort = first(sp.sort) ?? "";
-  const dir = first(sp.dir) ?? "asc";
-  const page = parsePage(first(sp.page));
+  const { sort, dir, page } = parseListView(sp);
   // "Exact words" — whole-word matching (see wordCondition in search.ts).
   const exact = first(sp.exact) === "1";
 
@@ -72,12 +60,22 @@ export default async function AdvancedSearchPage({
   // source tie up long-running functions with cache-missing queries.
   const throttled = hasQuery && !(await allowSearch());
 
+  // And the same cap on how much of the catalogue one source can page through.
+  // It was missing here, so /advanced-search was the unguarded way to take it.
+  const guard = hasQuery && !throttled
+    ? await checkCrawlGuard({ weight: RESULTS_PAGE_WEIGHT })
+    : null;
+  if (guard?.action === "block") {
+    return <CrawlBlocked retryAfterMinutes={guard.retryAfterMinutes} />;
+  }
+
   const { rows, total } = hasQuery && !throttled
     ? await advancedSearch(fields, { sort, dir, page, exact })
     : { rows: [], total: 0 };
 
   return (
     <div>
+      {guard?.action === "warn" && <CrawlWarning />}
       <div className="max-w-3xl mx-auto">
         <h1 className="font-display text-3xl text-ink mb-1 text-center">Advanced Search</h1>
         <p className="font-body text-ink-soft mb-6 text-center">
@@ -111,7 +109,6 @@ export default async function AdvancedSearchPage({
             dir={dir}
             searchParams={toURLSearchParams(sp)}
             emptyMessage="No tracks matched those filters."
-            resultsHref={`/advanced-search?${toURLSearchParams(sp).toString()}`}
           />
         </div>
       )}

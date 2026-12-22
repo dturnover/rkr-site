@@ -3,9 +3,9 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth/requireAdmin";
 import { listUsers } from "@/lib/auth/users";
 import { listPendingInvites } from "@/lib/auth/invites";
-import { inviteUrl, isEmailConfigured } from "@/lib/email/send";
+import { joinUrl, isEmailConfigured } from "@/lib/email/send";
 import { getDatabaseStatus } from "@/lib/import/atomicSwap";
-import { countNotesForEditor, countUnreviewedLog } from "@/lib/editor/overlay";
+import { countNotesForEditor, countUnreviewedLog } from "@/lib/editor/modLog";
 import { FLAGS, getAllFlags, getFlagChanges } from "@/lib/settings";
 import { getRecordNumberStats } from "@/lib/recordNumbers";
 import FeatureSwitches from "@/components/FeatureSwitches";
@@ -13,6 +13,7 @@ import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
 import BlobUploadForm from "@/components/BlobUploadForm";
 import CopyLink from "@/components/CopyLink";
 import LocalTime from "@/components/LocalTime";
+import Banner from "@/components/Banner";
 
 // robots.txt asks crawlers not to fetch this path, but that only works for
 // crawlers that read it — and a URL that leaks some other way (a referrer, a
@@ -21,18 +22,6 @@ import LocalTime from "@/components/LocalTime";
 export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true },
 };
-
-function Banner({ children, tone }: { children: React.ReactNode; tone: "good" | "warn" | "bad" }) {
-  const colors =
-    tone === "good"
-      ? "border-rasta-green text-rasta-green"
-      : tone === "warn"
-        ? "border-rasta-gold text-ink"
-        : "border-error text-error";
-  return (
-    <div className={`border-2 ${colors} bg-paper px-4 py-3 font-body mb-6`}>{children}</div>
-  );
-}
 
 const inputClass =
   "border border-paper-stain bg-paper px-2 py-1.5 font-body text-ink focus:outline-none focus:border-rasta-red";
@@ -196,7 +185,7 @@ export default async function AdminPage({
               ? "Password-reset link created (no mail provider configured) — send them this link:"
               : `Reset link created, but the email couldn't be sent${mailError ? `: ${mailError}` : "."} Send them this link:`}
           </p>
-          <CopyLink url={inviteUrl(resetToken)} />
+          <CopyLink url={joinUrl(resetToken)} />
         </Banner>
       )}
       {mailTest === "sent" && (
@@ -505,7 +494,7 @@ export default async function AdminPage({
                       </form>
                     </div>
                   </div>
-                  <CopyLink url={inviteUrl(inv.token)} />
+                  <CopyLink url={joinUrl(inv.token)} />
                 </li>
               ))}
             </ul>

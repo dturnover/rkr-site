@@ -20,8 +20,7 @@
  *   (with Turso env vars set)                   # live database
  */
 import { getClient } from "../lib/db/client";
-import { CATALOG_FTS_COLUMNS } from "../lib/db/ddl";
-import { CATALOG_FTS_SOURCE_EXPR } from "../lib/import/importCsv";
+import { CATALOG_FTS_COLUMNS, CATALOG_FTS_SOURCE_EXPR } from "../lib/db/ddl";
 
 const LIVE = "records";
 const FTS = "records_catalog_fts";

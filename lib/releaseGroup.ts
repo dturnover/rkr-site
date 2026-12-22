@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { RECORD_PAGES_TAG, releaseTag } from "@/lib/cacheTags";
 import { FLAG_RELEASE_GROUPING, isEnabled } from "@/lib/settings";
 
@@ -145,29 +146,16 @@ function hasMultiSideMarker(labelNumbers: (string | null)[]): boolean {
 const INDEX_NAME = "idx_records_label_number_norm";
 const INDEX_EXPR = "lower(trim(label_number))";
 
-let indexEnsured: Promise<void> | null = null;
-
-function ensureIndex(): Promise<void> {
-  if (!indexEnsured) {
-    indexEnsured = (async () => {
-      const client = await getClient();
-      const list = await client.execute(`PRAGMA index_list(records)`);
-      const present = list.rows.some(
-        (r) => String((r as unknown as { name: string }).name) === INDEX_NAME
-      );
-      if (present) return;
-      await client.execute(`DROP INDEX IF EXISTS ${INDEX_NAME}`);
-      await client.execute(`CREATE INDEX ${INDEX_NAME} ON records(${INDEX_EXPR})`);
-    })().catch((err) => {
-      // Left unmemoised on failure so the next request tries again. The query
-      // below is correct with or without the index, only slower, so a failure
-      // here must not stop the page rendering.
-      indexEnsured = null;
-      throw err;
-    });
-  }
-  return indexEnsured;
-}
+const ensureIndex = ensureOnce(async () => {
+  const client = await getClient();
+  const list = await client.execute(`PRAGMA index_list(records)`);
+  const present = list.rows.some(
+    (r) => String((r as unknown as { name: string }).name) === INDEX_NAME
+  );
+  if (present) return;
+  await client.execute(`DROP INDEX IF EXISTS ${INDEX_NAME}`);
+  await client.execute(`CREATE INDEX ${INDEX_NAME} ON records(${INDEX_EXPR})`);
+});
 
 // Above every valid UTF-8 string, so `>= key AND < key + UPPER_BOUND` is
 // exactly the set of strings beginning with `key`. U+10FFFF is the highest
@@ -195,7 +183,7 @@ export interface ReleaseAnchor {
   year: string | null;
 }
 
-export async function findReleaseSiblings(anchor: ReleaseAnchor): Promise<ReleaseSibling[]> {
+async function findReleaseSiblings(anchor: ReleaseAnchor): Promise<ReleaseSibling[]> {
   const { id: recordId, label_number: labelNumber, label, format, year } = anchor;
   const key = releaseKeyOf(labelNumber);
   if (!key) return [];

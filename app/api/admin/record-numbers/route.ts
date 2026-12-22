@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/requireAdmin";
+import { reattachSplitEdits } from "@/lib/editor/identity";
 import { assignMissingRecordNumbersDetailed } from "@/lib/recordNumbers";
 import { revalidateRecords } from "@/lib/cacheTags";
 
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // First give back the number of any record that lost it to the split-edit
+    // bug (see lib/editor/identity.ts), rather than handing it a new one.
+    const rejoined = await reattachSplitEdits();
     const { count, ids } = await assignMissingRecordNumbersDetailed();
     // Refresh only the records that just got a number, plus their numbers'
     // lookups (revalidateRecords does both). This used to flush the whole
@@ -30,8 +34,8 @@ export async function POST(request: NextRequest) {
     // crawlers came by — to show a number on a handful of them. Nothing
     // assigned: nothing to refresh. Too many to list (the very first run):
     // the whole set.
-    if (count > 0) await revalidateRecords(ids);
-    return NextResponse.redirect(new URL(`/admin?numbered=${count}`, request.url));
+    if (count + rejoined.length > 0) await revalidateRecords(ids && [...ids, ...rejoined]);
+    return NextResponse.redirect(new URL(`/admin?numbered=${count + rejoined.length}`, request.url));
   } catch (err) {
     console.error("[record-numbers] assignment failed", err);
     return NextResponse.redirect(new URL("/admin?numberedError=1", request.url));

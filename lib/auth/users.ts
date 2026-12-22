@@ -1,51 +1,41 @@
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { hashPassword, verifyPassword, burnPasswordWork } from "./password";
 
 // The users table lives OUTSIDE the import-swap set (atomicSwap.ts only
 // renames records/records_fts/records_catalog_fts), so editor accounts —
 // like the editor overlay in later phases — survive every CSV upload.
 // Ensured lazily and memoized so the CREATE runs at most once per process.
-let ensured: Promise<void> | null = null;
-
-function ensureUsersTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS users (
-          id            INTEGER PRIMARY KEY AUTOINCREMENT,
-          email         TEXT NOT NULL UNIQUE,
-          display_name  TEXT NOT NULL,
-          password_hash TEXT NOT NULL,
-          password_salt TEXT NOT NULL,
-          role          TEXT NOT NULL DEFAULT 'editor',
-          active        INTEGER NOT NULL DEFAULT 1,
-          created_at    TEXT NOT NULL
-        )
-      `);
-      // session_epoch invalidates already-issued session cookies: it's stamped
-      // into the cookie at login and re-checked on every request, and bumping it
-      // (on a password reset) makes every outstanding session for that user
-      // stop working immediately. Added later, so migrate in place; the default
-      // 0 matches what an old cookie is treated as, so nobody is logged out by
-      // the upgrade itself.
-      const info = await client.execute(`PRAGMA table_info(users)`);
-      const hasEpoch = info.rows.some(
-        (r) => String((r as unknown as { name: string }).name) === "session_epoch"
-      );
-      if (!hasEpoch) {
-        await client.execute(
-          `ALTER TABLE users ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0`
-        );
-      }
-    })().catch((err) => {
-      // Don't cache a failed ensure — allow a retry on the next call.
-      ensured = null;
-      throw err;
-    });
+const ensureUsersTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS users (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      email         TEXT NOT NULL UNIQUE,
+      display_name  TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role          TEXT NOT NULL DEFAULT 'editor',
+      active        INTEGER NOT NULL DEFAULT 1,
+      created_at    TEXT NOT NULL
+    )
+  `);
+  // session_epoch invalidates already-issued session cookies: it's stamped
+  // into the cookie at login and re-checked on every request, and bumping it
+  // (on a password reset) makes every outstanding session for that user
+  // stop working immediately. Added later, so migrate in place; the default
+  // 0 matches what an old cookie is treated as, so nobody is logged out by
+  // the upgrade itself.
+  const info = await client.execute(`PRAGMA table_info(users)`);
+  const hasEpoch = info.rows.some(
+    (r) => String((r as unknown as { name: string }).name) === "session_epoch"
+  );
+  if (!hasEpoch) {
+    await client.execute(
+      `ALTER TABLE users ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0`
+    );
   }
-  return ensured;
-}
+});
 
 export interface UserRow {
   id: number;

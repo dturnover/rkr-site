@@ -22,7 +22,7 @@ import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 // The row id stays canonical (see generateMetadata): the 135k already-indexed
 // URLs are built on it, and pointing search engines at a second address for
 // every page is not a change to make as a side effect of adding a number.
-export async function resolveRecordId(segment: string): Promise<number | null> {
+async function resolveRecordId(segment: string): Promise<number | null> {
   const catalogueNumber = parseRecordNumber(segment);
   if (catalogueNumber != null) {
     // Gated with the display: if the compiler switches catalogue numbers off,

@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import ResultsTable from "@/components/ResultsTable";
 import { FACETS, isFacetSlug } from "@/lib/facetConfig";
 import { getFacetValueRows } from "@/lib/queries/browse";
-import { parsePage } from "@/lib/queries/shared";
-import { toURLSearchParams, first, type RawSearchParams } from "@/lib/searchParamsUtil";
+import { parseListView } from "@/lib/queries/shared";
+import { toURLSearchParams, type RawSearchParams } from "@/lib/searchParamsUtil";
 import { reorderedViewMetadata } from "@/lib/reorderedView";
 import { checkCrawlGuard, RESULTS_PAGE_WEIGHT } from "@/lib/crawlGuard";
 import { CrawlBlocked, CrawlWarning } from "@/components/CrawlNotice";
@@ -39,9 +39,7 @@ export default async function FacetValuePage({
   const facet = FACETS[facetParam];
   const value = decodeURIComponent(valueParam);
   const sp = await searchParams;
-  const sort = first(sp.sort) ?? "";
-  const dir = first(sp.dir) ?? "asc";
-  const page = parsePage(first(sp.page));
+  const { sort, dir, page } = parseListView(sp);
 
   const guard = await checkCrawlGuard({ weight: RESULTS_PAGE_WEIGHT });
   if (guard.action === "block") {
@@ -69,7 +67,6 @@ export default async function FacetValuePage({
         sort={sort}
         dir={dir}
         searchParams={toURLSearchParams(sp)}
-        resultsHref={`/browse/${facet.slug}/${valueParam}?${toURLSearchParams(sp).toString()}`}
       />
     </div>
   );

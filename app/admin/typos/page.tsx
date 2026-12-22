@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth/requireAdmin";
 import { detectTypos, type TypoField } from "@/lib/typos";
 import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
+import Banner from "@/components/Banner";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true },
@@ -14,11 +15,6 @@ const FIELD_LABEL: Record<TypoField, string> = {
   format: "Format",
   genre: "Genre",
 };
-
-function Banner({ children, tone }: { children: React.ReactNode; tone: "good" | "bad" }) {
-  const colors = tone === "good" ? "border-rasta-green text-rasta-green" : "border-error text-error";
-  return <div className={`border-2 ${colors} bg-paper px-4 py-3 font-body mb-6`}>{children}</div>;
-}
 
 const btn =
   "font-body text-xs tracking-wide px-3 py-1.5 border border-frame text-ink hover:bg-parchment-deep transition-colors";

@@ -16,11 +16,8 @@ import {
   recordSuccess,
   loginKeys,
 } from "@/lib/auth/loginRateLimit";
+import { clientIp } from "@/lib/http/clientIp";
 import { isBodyTooLarge, LOGIN_BODY_MAX_BYTES } from "@/lib/http/bodySizeGuard";
-
-function clientIp(request: NextRequest): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
-}
 
 export async function POST(request: NextRequest) {
   if (isBodyTooLarge(request, LOGIN_BODY_MAX_BYTES)) {
@@ -33,7 +30,7 @@ export async function POST(request: NextRequest) {
 
   // Throttle by source address AND by the account being targeted, so a
   // distributed guess against one account is caught too.
-  const keys = loginKeys(clientIp(request), email);
+  const keys = loginKeys(clientIp(request.headers), email);
   if (await isLockedOut(keys)) {
     return NextResponse.redirect(new URL("/admin?error=too-many-attempts", request.url));
   }

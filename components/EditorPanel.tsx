@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { RecordDetail } from "@/lib/queries/records";
-import { EDITABLE_FIELDS, type LogEntry } from "@/lib/editor/overlay";
+import type { LogEntry } from "@/lib/editor/modLog";
+import { EDITABLE_FIELDS } from "@/lib/editor/overlay";
 import EditorRecordForm from "./EditorRecordForm";
 import { hasFlipSide } from "@/lib/editor/flipSide";
 import type { StubMismatch } from "@/lib/releaseGroup";

@@ -7,11 +7,16 @@ import {
   buildTableDdl,
   buildIndexStatements,
   CATALOG_FTS_COLUMNS,
+  CATALOG_FTS_SOURCE_EXPR,
+  NORM_COLUMN,
   STAGING_TABLE,
   STAGING_FTS_TABLE,
   STAGING_CATALOG_FTS_TABLE,
 } from "@/lib/db/ddl";
-import { computeRecordKey, EDITABLE_FIELDS, getOverlayForMerge } from "@/lib/editor/overlay";
+import { EDITABLE_FIELDS, getOverlayForMerge, isEditableField } from "@/lib/editor/overlay";
+import { findMovedKeys, reattachSplitEdits } from "@/lib/editor/identity";
+import { computeRecordKey } from "@/lib/recordKey";
+import { deriveYearSort, nullIfBlank } from "@/lib/recordValues";
 
 // Exact column order of the RKR.csv export. Every name here becomes a
 // `records` column of the same name. Any columns beyond index 23 (the
@@ -49,87 +54,15 @@ export const CSV_FIELDS = [
   "additions",
 ] as const;
 
-// Every parsed field is now a real column (the former `blank1` spacer became
-// `pressing`), so all of CSV_FIELDS is inserted.
-const INSERT_COLUMNS = [...CSV_FIELDS];
 // Exported so the diff importer (lib/import/diffImport.ts) writes exactly the
 // same columns in the same order as the full rebuild.
 export const FTS_COLUMNS = ["title", "title_credit", "artist", "artist_credit", "notes"] as const;
-
-// Source expression for each CATALOG_FTS_COLUMNS entry, evaluated against
-// the staging table in the INSERT...SELECT below. _norm columns are reused
-// as-is (already lowercased in JS during parsing); raw columns are
-// lower()'d in SQL so the whole catalog_fts table is uniformly lowercase —
-// see the comment on CATALOG_FTS_COLUMNS in lib/db/ddl.ts.
-export const CATALOG_FTS_SOURCE_EXPR: Record<(typeof CATALOG_FTS_COLUMNS)[number], string> = {
-  artist: "artist_norm",
-  title: "lower(title)",
-  label: "label_norm",
-  label_number: "lower(label_number)",
-  matrix_number: "lower(matrix_number)",
-  producer: "producer_norm",
-  country: "country_norm",
-  format: "format_norm",
-  year: "lower(year)",
-  genre: "genre_norm",
-  riddim: "riddim_norm",
-  origin: "origin_norm",
-  notes: "lower(notes)",
-  // B-side fields have no _norm columns, so lower() the raw value in SQL
-  // (same treatment as title/label_number/matrix_number above).
-  b_side_artist: "lower(b_side_artist)",
-  b_side_artist_credit: "lower(b_side_artist_credit)",
-  b_side_title: "lower(b_side_title)",
-  b_side_title_credit: "lower(b_side_title_credit)",
-  b_side_matrix_number: "lower(b_side_matrix_number)",
-  b_side_label_number: "lower(b_side_label_number)",
-};
-
-// _norm columns, computed here in JS and inserted as plain values rather
-// than left as SQL GENERATED/STORED expressions — see the comment on
-// buildTableDdl in lib/db/ddl.ts for why (Turso's per-row expression
-// evaluation cost was the dominant bottleneck in a full import, per testing).
-const NORM_COLUMNS = [
-  "artist_norm",
-  "label_norm",
-  "producer_norm",
-  "riddim_norm",
-  "country_norm",
-  "origin_norm",
-  "genre_norm",
-  "format_norm",
-] as const;
-const NORM_SOURCE_FIELDS = [
-  "artist",
-  "label",
-  "producer",
-  "riddim",
-  "country",
-  "song_origin",
-  "genre",
-  "format",
-] as const;
 
 // A human-readable progress reporter. The import calls it at each phase so the
 // caller can stream live status to the browser (see the import-from-blob route)
 // and/or write it to the server logs. Optional everywhere — a plain import that
 // passes nothing behaves exactly as before.
 export type ProgressFn = (message: string) => void;
-
-function nullIfBlank(value: string | undefined | null): string | null {
-  if (value == null) return null;
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
-}
-
-function deriveYearSort(year: string | null): number | null {
-  if (!year) return null;
-  const match = year.match(/(\d{4})/);
-  if (!match) return null;
-  const n = parseInt(match[1], 10);
-  if (n < 1850 || n > 2100) return null;
-  return n;
-}
 
 // A parsed row as a field→value map (keyed by CSV_FIELDS names). Kept in this
 // shape rather than pre-flattened to positional tuples so the overlay merge
@@ -250,21 +183,6 @@ function parseUploadRows(buffer: Buffer): AsyncGenerator<FieldRow> {
   return isXlsxBuffer(buffer) ? parseXlsxRows(buffer) : parseCsvRows(buffer);
 }
 
-function insertPartsFor(byField: FieldRow): {
-  values: (string | null)[];
-  yearSort: number | null;
-  norms: (string | null)[];
-} {
-  return {
-    values: INSERT_COLUMNS.map((f) => byField[f] ?? null),
-    yearSort: deriveYearSort(byField.year ?? null),
-    norms: NORM_SOURCE_FIELDS.map((f) => {
-      const v = byField[f];
-      return v ? v.toLowerCase() : null;
-    }),
-  };
-}
-
 const CHUNK_SIZE = 500;
 // Grouping several chunks into one batch() call turns that many round trips
 // into one. Against a remote Turso database, many small sequential round trips
@@ -305,12 +223,16 @@ export async function* streamTargetRows(
   // doesn't contain are appended at the end; any the file now contains are
   // dropped (his version wins for whole new records). Records are matched by
   // computeRecordKey (matrix number, else label no + artist + title).
+  // Best-effort: a failed repair must not block an upload, and the next one
+  // (or "Assign missing numbers" on /admin) tries again.
+  await reattachSplitEdits().catch((err) => {
+    console.error("[import] could not rejoin split edits:", err);
+  });
   const { fieldEdits, editorRecords, deletedKeys } = await getOverlayForMerge();
   // Records an editor deleted. The uploaded file still contains them (it's the
   // compiler's own spreadsheet), so without this the next upload would quietly
   // resurrect every deleted entry.
   const deleted = new Set(deletedKeys);
-  const editable = new Set<string>(EDITABLE_FIELDS);
   const fieldEditsByKey = new Map<
     string,
     { field: string; value: string | null; base: string | null; hasBase: boolean }[]
@@ -322,7 +244,7 @@ export async function* streamTargetRows(
     // the override existed, was passed over, and his old value came straight
     // back with no error and nothing in the log to explain it. Verified against
     // a fixture — a cleared field came back unchanged before this line changed.
-    if (!editable.has(e.field)) continue;
+    if (!isEditableField(e.field)) continue;
     const entry = { field: e.field, value: e.value, base: e.base_value, hasBase: e.has_base };
     const list = fieldEditsByKey.get(e.record_key);
     if (list) list.push(entry);
@@ -332,30 +254,53 @@ export async function* streamTargetRows(
   for (const er of editorRecords) editorRecordsByKey.set(er.record_key, er.data);
 
   let skippedDeleted = 0;
-  for await (const row of parseUploadRows(csvBuffer)) {
-    const key = computeRecordKey(row);
+  /** The file's row with the overlay applied, or null if it was deleted. */
+  const finish = (row: FieldRow, key: string): FieldRow | null => {
     if (deleted.has(key)) {
       skippedDeleted++;
-      continue;
+      return null;
     }
-    const edits = fieldEditsByKey.get(key);
-    if (edits) {
-      for (const { field, value, base, hasBase } of edits) {
-        // Three-way merge between dad's uploaded value, the base (his value when
-        // the edit was made), and the on-site correction:
-        //   • no known base (legacy edit) → correction wins (safe default)
-        //   • dad's value unchanged from base → correction wins (propagates)
-        //   • dad changed it to something genuinely new → dad wins (leave it)
-        const dadValue = nullIfBlank(row[field]);
-        if (!hasBase || dadValue === base) row[field] = value;
-        // else: dad deliberately changed this field since the edit — keep his
-        // new value; the now-superseded edit simply stops applying.
-      }
+    for (const { field, value, base, hasBase } of fieldEditsByKey.get(key) ?? []) {
+      // Three-way merge between dad's uploaded value, the base (his value when
+      // the edit was made), and the on-site correction:
+      //   • no known base (legacy edit) → correction wins (safe default)
+      //   • dad's value unchanged from base → correction wins (propagates)
+      //   • dad changed it to something genuinely new → dad wins (leave it)
+      if (!hasBase || nullIfBlank(row[field]) === base) row[field] = value;
     }
     // Dad's file contains this record → his version wins; drop the editor copy.
-    if (editorRecordsByKey.size > 0) editorRecordsByKey.delete(key);
+    editorRecordsByKey.delete(key);
     row[RECORD_KEY_FIELD] = key;
-    yield row;
+    return row;
+  };
+
+  // When dad makes the same matrix-number correction in his own file, his row
+  // produces a new key — but it is still the record everything was filed under
+  // before. Such rows wait until the whole file has been read, because the
+  // answer depends on whether the ORIGINAL is in there too: if it is, or if two
+  // rows produce the new key, they are different records and stay that way.
+  const movedKeys = await findMovedKeys(fieldEdits, editorRecords);
+  const originals = new Set(movedKeys.values());
+  const originalsInFile = new Set<string>();
+  const waiting = new Map<string, FieldRow[]>();
+
+  for await (const row of parseUploadRows(csvBuffer)) {
+    const key = computeRecordKey(row);
+    if (originals.has(key)) originalsInFile.add(key);
+    if (movedKeys.has(key)) {
+      waiting.set(key, [...(waiting.get(key) ?? []), row]);
+      continue;
+    }
+    const out = finish(row, key);
+    if (out) yield out;
+  }
+  for (const [key, rows] of waiting) {
+    const original = movedKeys.get(key)!;
+    const same = rows.length === 1 && !originalsInFile.has(original);
+    for (const row of rows) {
+      const out = finish(row, same ? original : key);
+      if (out) yield out;
+    }
   }
 
   // Append editor-added records not present in dad's file.
@@ -380,25 +325,29 @@ export async function* streamTargetRows(
 // fields + year_sort + the 8 _norm columns), and a matching values builder.
 // Shared with the diff importer so an inserted row is byte-identical either way.
 export const RECORD_INSERT_COLUMNS = [
-  ...INSERT_COLUMNS,
+  ...CSV_FIELDS,
   "year_sort",
-  ...NORM_COLUMNS,
+  ...Object.values(NORM_COLUMN),
   "record_key",
 ];
 
 /** Where streamTargetRows stashes the overlay's key for a row. Not one of the
- * 24 catalogue fields, so it's invisible to insertPartsFor and contentHashOf. */
-export const RECORD_KEY_FIELD = "__record_key";
+ * 24 catalogue fields, so it's invisible to contentHashOf. */
+const RECORD_KEY_FIELD = "__record_key";
 
 export function recordInsertValues(byField: FieldRow): (string | number | null)[] {
-  const { values, yearSort, norms } = insertPartsFor(byField);
   // The key the OVERLAY filed this record under, which is computed from the
   // compiler's values — not from the row as it stands after corrections are
   // merged on top. Editing an artist or title changes what computeRecordKey
   // returns, so recomputing here would store a key that matches nothing in
   // editor_field_edits or modification_log. Falls back to computing it for
   // callers that build a row themselves.
-  return [...values, yearSort, ...norms, byField[RECORD_KEY_FIELD] ?? computeRecordKey(byField)];
+  return [
+    ...CSV_FIELDS.map((f) => byField[f] ?? null),
+    deriveYearSort(byField.year),
+    ...Object.keys(NORM_COLUMN).map((f) => byField[f]?.toLowerCase() ?? null),
+    byField[RECORD_KEY_FIELD] ?? computeRecordKey(byField),
+  ];
 }
 
 /** A stable fingerprint of a record's 24 catalogue fields. Both the live

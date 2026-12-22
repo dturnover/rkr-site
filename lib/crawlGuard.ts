@@ -1,5 +1,7 @@
 import { headers } from "next/headers";
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
+import { clientIp } from "@/lib/http/clientIp";
 
 // Protection against one source harvesting the whole catalogue, without
 // closing the site to anybody else.
@@ -99,46 +101,27 @@ let blockCache = new Map<string, number>();
 let blockCacheAt = 0;
 const BLOCK_CACHE_MS = 30_000;
 
-let ensured: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS crawl_blocks (
-          ip            TEXT PRIMARY KEY,
-          strikes       INTEGER NOT NULL DEFAULT 1,
-          hits          INTEGER NOT NULL DEFAULT 0,
-          user_agent    TEXT,
-          first_seen    TEXT NOT NULL,
-          last_seen     TEXT NOT NULL,
-          blocked_until INTEGER NOT NULL
-        )
-      `);
-      // loadBlocks asks for "blocks still in force" every 30 seconds on every
-      // warm instance. Rows are never deleted (strike history drives the
-      // escalating block lengths), so without this that question scanned
-      // every address ever blocked, forever, twice a minute per instance.
-      await client.execute(
-        `CREATE INDEX IF NOT EXISTS idx_crawl_blocks_until ON crawl_blocks(blocked_until)`
-      );
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
-
-function clientIp(h: Headers): string {
-  const fwd = h.get("x-forwarded-for");
-  if (fwd) {
-    const first = fwd.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return h.get("x-real-ip")?.trim() || "unknown";
-}
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS crawl_blocks (
+      ip            TEXT PRIMARY KEY,
+      strikes       INTEGER NOT NULL DEFAULT 1,
+      hits          INTEGER NOT NULL DEFAULT 0,
+      user_agent    TEXT,
+      first_seen    TEXT NOT NULL,
+      last_seen     TEXT NOT NULL,
+      blocked_until INTEGER NOT NULL
+    )
+  `);
+  // loadBlocks asks for "blocks still in force" every 30 seconds on every
+  // warm instance. Rows are never deleted (strike history drives the
+  // escalating block lengths), so without this that question scanned
+  // every address ever blocked, forever, twice a minute per instance.
+  await client.execute(
+    `CREATE INDEX IF NOT EXISTS idx_crawl_blocks_until ON crawl_blocks(blocked_until)`
+  );
+});
 
 function isSearchEngine(userAgent: string): boolean {
   const ua = userAgent.toLowerCase();
@@ -273,14 +256,15 @@ export async function checkCrawlGuard(options?: {
   }
 }
 
-export interface CrawlBlockRow {
+interface CrawlBlockRow {
   ip: string;
   strikes: number;
   hits: number;
   user_agent: string | null;
   first_seen: string;
   last_seen: string;
-  blocked_until: number;
+  /** Minutes until the block lifts; 0 once it has expired. */
+  minutesLeft: number;
 }
 
 /** Every address currently or recently blocked, newest first — for the admin
@@ -293,7 +277,11 @@ export async function listCrawlBlocks(limit = 100): Promise<CrawlBlockRow[]> {
           FROM crawl_blocks ORDER BY last_seen DESC LIMIT ?`,
     args: [limit],
   });
-  return res.rows as unknown as CrawlBlockRow[];
+  const now = Date.now();
+  return res.rows.map((r) => {
+    const row = r as unknown as Omit<CrawlBlockRow, "minutesLeft"> & { blocked_until: number };
+    return { ...row, minutesLeft: Math.max(0, Math.ceil((row.blocked_until - now) / 60_000)) };
+  });
 }
 
 /** Lifts a block immediately, and clears its strike history so the address
@@ -304,12 +292,4 @@ export async function clearCrawlBlock(ip: string): Promise<void> {
   await client.execute({ sql: `DELETE FROM crawl_blocks WHERE ip = ?`, args: [ip] });
   blockCacheAt = 0;
   windows.delete(ip);
-}
-
-/** Test seam: drops the in-memory window and block caches so a test can
- * simulate time passing without waiting for it. Not used by the app. */
-export async function __resetCachesForTest(): Promise<void> {
-  windows.clear();
-  blockCache = new Map();
-  blockCacheAt = 0;
 }

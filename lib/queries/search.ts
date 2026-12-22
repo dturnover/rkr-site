@@ -4,9 +4,11 @@ import { CATALOGUE_TAG } from "@/lib/cacheTags";
 import { CATALOG_FTS_COLUMNS } from "@/lib/db/ddl";
 import {
   ALPHA_SORT_THRESHOLD,
+  MAX_SORTABLE_ROWS,
   PAGE_SIZE,
   RESULT_COLUMNS,
   buildOrderClause,
+  isSortKey,
   type RecordListRow,
 } from "./shared";
 
@@ -109,7 +111,7 @@ export const keywordSearch = unstable_cache(
   { tags: [CATALOGUE_TAG], revalidate: 3600 },
 );
 
-async function keywordSearchUncached(
+export async function keywordSearchUncached(
   q: string,
   opts: { sort?: string; dir?: string; page?: number }
 ): Promise<{ rows: RecordListRow[]; total: number }> {
@@ -185,35 +187,25 @@ async function keywordSearchUncached(
 
   // Small enough to sort properly — either the column the user explicitly
   // asked for, or (by default) alphabetically by artist, matching how a
-  // physical discography is browsed. This used to always default to raw
-  // relevance order, which — for a search like "Alton Ellis" that matches
-  // hundreds of tracks — visibly showed the first page or so in one order
-  // (bm25 relevance) and later pages suddenly alphabetical once past the
-  // FTS results and into the id-ordered catalog-match tail (confirmed by
-  // testing). Materializing the combined id set and sorting it properly
-  // fixes that; both id lists here are already small/bounded.
-  if (opts.sort || total <= ALPHA_SORT_THRESHOLD) {
-    // "r." — every query below selects FROM records aliased as r (some joined
-// against an FTS table whose columns share these names). See buildOrderClause.
-const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
+  // physical discography is browsed. Beyond MAX_SORTABLE_ROWS a requested sort
+  // is refused (see buildOrderClause) and the relevance order below is used.
+  // That limit is also what keeps the id list under SQLite's 32,766 bound
+  // variables: without it, sorting a word matching more records than that
+  // crashed the page.
+  if (total <= ALPHA_SORT_THRESHOLD || (isSortKey(opts.sort) && total <= MAX_SORTABLE_ROWS)) {
+    // "r." — records is aliased, and shares column names with the FTS tables.
+    const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
     const idSet = new Set<number>(catalogIds);
-    if (ftsQuery && ftsIds.length > 0) {
-      for (const id of ftsIds) idSet.add(id);
-    } else if (ftsQuery && ftsTotal > 0) {
-      // ftsIds was cleared earlier (the FTS match alone exceeded the cap),
-      // but an explicit sort was requested here regardless of size — need
-      // the fuller id set now to sort/dedupe correctly, so re-fetch it,
-      // bounded the same way.
-      try {
-        const res = await client.execute({
-          sql: `SELECT rowid AS id FROM records_fts WHERE records_fts MATCH ? LIMIT ?`,
-          args: [ftsQuery, ALPHA_SORT_THRESHOLD],
-        });
-        for (const r of res.rows as unknown as { id: number }[]) idSet.add(Number(r.id));
-      } catch {
-        // ignore — already reflected in ftsTotal
-      }
+    if (ftsQuery && ftsIds.length === 0 && ftsTotal > 0) {
+      // Cleared above for being over the default-sort cap; a requested sort
+      // needs all of them.
+      const res = await client.execute({
+        sql: `SELECT rowid AS id FROM records_fts WHERE records_fts MATCH ?`,
+        args: [ftsQuery],
+      });
+      ftsIds = res.rows.map((r) => Number(r.id));
     }
+    for (const id of ftsIds) idSet.add(id);
     const idList = [...idSet];
     const exactTotal = idList.length; // deduplicated — the real count, not the upper bound above
     if (idList.length === 0) return { rows: [], total: exactTotal };
@@ -296,6 +288,24 @@ export interface AdvancedSearchFields {
   origin?: string;
   notes?: string;
 }
+
+/** Every searchable field, and what it is called on screen. */
+export const SEARCH_FIELD_LABELS: Record<keyof AdvancedSearchFields, string> = {
+  artist: "Artist",
+  artistCredit: "Artist Credit",
+  title: "Title",
+  label: "Label",
+  labelNumber: "Label No.",
+  matrixNumber: "Matrix No.",
+  producer: "Producer",
+  country: "Country",
+  format: "Format",
+  year: "Year",
+  genre: "Genre",
+  riddim: "Riddim",
+  origin: "Origin",
+  notes: "Notes",
+};
 
 // Maps each advanced-search field to the records_catalog_fts column(s)
 // (lib/db/ddl.ts) it searches — every field here used to be a
@@ -522,9 +532,7 @@ export async function advancedSearchUncached(
       });
       const total = Number(totalRes.rows[0]?.c ?? 0);
       if (total === 0) return { rows: [], total: 0 };
-      // "r." — every query below selects FROM records aliased as r (some joined
-// against an FTS table whose columns share these names). See buildOrderClause.
-const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
+      const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
 
       const rowsRes = await client.execute({
         sql: `SELECT ${cols} FROM records r WHERE ${whereClause} ${clause} LIMIT ? OFFSET ?`,
@@ -552,9 +560,8 @@ const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
     });
     const total = Number(totalRes.rows[0]?.c ?? 0);
     if (total === 0) return { rows: [], total: 0 };
-    // "r." — every query below selects FROM records aliased as r (some joined
-// against an FTS table whose columns share these names). See buildOrderClause.
-const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
+    // "r." — records is aliased, and shares column names with the FTS table.
+    const { clause } = buildOrderClause(opts.sort, opts.dir, total, "r.");
 
     const rowsRes = await client.execute({
       sql: `SELECT ${cols} FROM records_catalog_fts f

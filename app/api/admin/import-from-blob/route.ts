@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { del } from "@vercel/blob";
-import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
+import { isAdmin } from "@/lib/auth/requireAdmin";
 import { importAndSwap } from "@/lib/import/atomicSwap";
 import { canDiff, importDiff } from "@/lib/import/diffImport";
 import { revalidateCatalogue } from "@/lib/cacheTags";
@@ -31,7 +31,7 @@ export const maxDuration = 300;
 // A stream that just ENDS with no done/error means the platform cut the
 // function off — the client reports that explicitly.
 export async function POST(request: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

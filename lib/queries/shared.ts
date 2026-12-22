@@ -1,3 +1,5 @@
+import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
+
 export const PAGE_SIZE = 100;
 
 export type SortKey =
@@ -12,7 +14,7 @@ export type SortKey =
   | "riddim"
   | "producer";
 
-export const SORT_COLUMNS: Record<SortKey, string> = {
+const SORT_COLUMNS: Record<SortKey, string> = {
   artist: "artist_norm",
   title: "title",
   label: "label_norm",
@@ -33,12 +35,26 @@ export function isSortKey(value: string | undefined | null): value is SortKey {
 // skipped row — so `?page=99999999` is a cheap request that forces an expensive
 // scan (and no real page is ever that deep: 135k rows / 100 per page ≈ 1,356).
 // Clamp it so a crafted page number can't be used as a cost amplifier.
-export const MAX_PAGE = 10_000;
+const MAX_PAGE = 10_000;
 
 export function parsePage(value: string | undefined | null): number {
   const n = parseInt(value ?? "1", 10);
   if (!Number.isFinite(n) || n < 1) return 1;
   return Math.min(n, MAX_PAGE);
+}
+
+/** The sort, direction and page of a results list, from its URL.
+ *
+ * Anything unrecognised becomes the default. These are part of the query
+ * caches' keys, so passing junk through let `?sort=x1`, `?sort=x2`… each miss
+ * the cache and re-run the same search. */
+export function parseListView(sp: RawSearchParams): { sort: string; dir: "asc" | "desc"; page: number } {
+  const sort = first(sp.sort);
+  return {
+    sort: isSortKey(sort) ? sort : "",
+    dir: first(sp.dir) === "desc" ? "desc" : "asc",
+    page: parsePage(first(sp.page)),
+  };
 }
 
 export interface RecordListRow {

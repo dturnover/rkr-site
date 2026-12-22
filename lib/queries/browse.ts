@@ -20,7 +20,7 @@ const UNKNOWN_VALUE = "__unknown__";
 
 /** The "#" bucket on alpha facet indexes: every value that doesn't start
  * with a-z (digits, punctuation), plus the Unknown (NULL) entry. */
-export const HASH_LETTER = "#";
+const HASH_LETTER = "#";
 
 export function isValidLetter(value: string | undefined | null): value is string {
   return !!value && (value === HASH_LETTER || /^[a-z]$/.test(value));
@@ -46,11 +46,12 @@ export function isValidLetter(value: string | undefined | null): value is string
 // doesn't touch a browse-category field — a matrix number, a title, a note —
 // no longer throws every one of these away (see lib/cacheTags.ts). A save that
 // does change a category, any create or delete, and any import still flush it
-// at once; the hour is only the backstop.
+// at once; the week is only the backstop. (It was an hour, which re-ran these
+// full-table counts up to 24 times a day with nothing changed.)
 export const getFacetIndex = unstable_cache(
   getFacetIndexUncached,
   ["facet-index"],
-  { tags: [FACET_TAG], revalidate: 3600 },
+  { tags: [FACET_TAG], revalidate: 604_800 },
 );
 
 async function getFacetIndexUncached(
@@ -114,11 +115,11 @@ async function getFacetIndexUncached(
 
 // Cached: a facet value page (e.g. all records on one label) is a heavy scan;
 // cache it, keyed by value + sort/dir/page. Flushed on every write
-// (CATALOGUE_TAG), so the hour is only a backstop, not what keeps it fresh.
+// (CATALOGUE_TAG), so the week is only a backstop, not what keeps it fresh.
 export const getFacetValueRows = unstable_cache(
   getFacetValueRowsUncached,
   ["facet-value-rows"],
-  { tags: [CATALOGUE_TAG], revalidate: 3600 },
+  { tags: [CATALOGUE_TAG], revalidate: 604_800 },
 );
 
 /** How many records carry one facet value — cached on (facet, value) ALONE.
@@ -145,7 +146,7 @@ const getFacetValueTotal = unstable_cache(
   ["facet-value-total"],
   // FACET_TAG for the same reason as getFacetIndex: a count can only move when
   // a category field changes or a record is added or removed.
-  { tags: [FACET_TAG], revalidate: 3600 },
+  { tags: [FACET_TAG], revalidate: 604_800 },
 );
 
 async function getFacetValueRowsUncached(
@@ -188,5 +189,3 @@ async function getFacetValueRowsUncached(
 
   return { rows: rowsRes.rows as unknown as RecordListRow[], total, label };
 }
-
-export { UNKNOWN_VALUE };

@@ -53,7 +53,14 @@ tables *outside* the swap set, keyed by a **content-derived record key**
 are reassigned on every rebuild**. A **three-way merge** decides conflicts: each
 override stores Michael's value at the time (`base_value`); if his upload still matches
 that base the correction wins, if he changed it since his new value wins.
-Deletions are tombstones. Full audit log in `modification_log`.
+Deletions are tombstones. Full audit log in `modification_log` (`lib/editor/modLog.ts`).
+
+**Always use the key STORED on the row, never one recomputed from an edited row**
+(`lib/recordKey.ts`). Until Dec 2026 the second edit after a matrix correction
+recomputed it, which split the record in two: its RKR number vanished and the later
+edit was lost at the next upload. `reattachSplitEdits` (`lib/editor/identity.ts`)
+repairs those on every upload and from "Assign missing numbers". A record DELETED
+after such an edit can't be repaired and has to be deleted again.
 
 **4. SEO.** Per-record metadata, 4-chunk sitemap index, robots.txt that allows search
 engines and blocks AI crawlers. 135k indexed pages is the moat vs Reggae Fever.
@@ -93,7 +100,7 @@ looking:
   `incomplete`, on `cutoff`, and on transport errors up to 100 passes. A truncated
   import surfaces as a visible error, not as success.
 - `has_base = 0` overrides ("legacy edit always wins") are rarer than that handoff
-  implied. `setFieldEdit` is the only writer of `editor_field_edits`, has always
+  implied. `applyFieldEdits` is the only writer of `editor_field_edits`, has always
   written `has_base = 1` and a `modification_log` row in the same batch, and the
   migration in `ensureOverlayTables` promotes any legacy edit that has a log entry.
   The live risk is the *designed* half: an override with `has_base = 1` still wins
@@ -111,7 +118,7 @@ both are fixed:
 
 - **Dashes.** `computeRecordKey` is derived from the record's content, so an editor
   correcting a *matrix number* — or a label number / artist / title on a record with
-  no matrix number — changes the record's identity. `setFieldEdit` pins the original
+  no matrix number — changes the record's identity. `applyFieldEdits` pins the original
   key on the row, which holds only until the compiler makes the same correction in
   his spreadsheet; from that upload on the record is rebuilt under its new key and
   every log entry filed under the old one dangles. Reproduced against a fixture
@@ -166,7 +173,7 @@ has two cached addresses to account for).
 
 | Item | Notes |
 |---|---|
-| Catalogue-number relink after a matrix change | **Deferred deliberately, twice — read this before building it.** `computeRecordKey` is derived from the matrix number when there is one, so when the compiler edits a matrix number the record becomes a different record here: it draws a fresh number and the old one 404s. A heuristic to carry the number across was designed (match only *retired* numbers, strict 1-to-1 on artist/title/label/label-number/country/format/year, ambiguity → assign fresh) and judged sound, then not built — the value today is zero because nobody has quoted a number yet, while a citable number silently pointing at the wrong record is the worst failure a reference work has. Revisit once numbers are actually in circulation. |
+| Catalogue-number relink after a matrix change | **Half done.** If the matrix number was corrected ON THE SITE first and the compiler then adopts it, the number and overrides now follow (`findMovedKeys`): the edit is proof of the link, and it stands down if the original is still in the file, two rows claim the new key, or the new key already has a number. The rest, a matrix number changed only in his spreadsheet, is still **deferred deliberately, twice — read this before building it.** `computeRecordKey` is derived from the matrix number when there is one, so when the compiler edits a matrix number the record becomes a different record here: it draws a fresh number and the old one 404s. A heuristic to carry the number across was designed (match only *retired* numbers, strict 1-to-1 on artist/title/label/label-number/country/format/year, ambiguity → assign fresh) and judged sound, then not built — the value today is zero because nobody has quoted a number yet, while a citable number silently pointing at the wrong record is the worst failure a reference work has. Revisit once numbers are actually in circulation. |
 | `identity` column on `record_numbers` | The cheap half of the row above, also not built. Storing a normalized artist/title/label/label-number/country/format/year fingerprint at assignment costs nothing and involves no inference — but without it, any number orphaned between now and whenever relinking is revisited is **permanently** unrelinkable, because once the record leaves `records` the evidence goes with it. Worth doing early if relinking is ever likely. |
 | Canonical URLs on catalogue numbers | `/records/RKR-000123` resolves but the row id is still canonical and still what the sitemap emits. Switching would give permanently stable indexed URLs, at the cost of re-indexing 135k pages. A real option, deliberately not taken in passing. |
 | Bulk "revert all changes by this editor" on `/admin/edits` | Wanted before Markus gets a login. Confirmation with a count. Covers field overrides, created records, deletions. Data model already supports it — everything carries `editor_name`. |
@@ -174,7 +181,6 @@ has two cached addresses to account for).
 | Set `ADMIN_DISPLAY_NAME` = `Michael Turner` in Vercel | The bootstrap admin has no users row, so it's credited with whatever email he types at sign-in. |
 | Vercel Firewall rate rule on `/records/*` | **Still the top item, and still not confirmed done.** Record pages no longer run the crawl guard at all (a cached page runs no code), so this is the only rate limit on them. **This has actually happened.** Sep 5: a distributed scrape put ~87k requests on `/records/[id]` from thousands of residential IPs across many countries, each pulling different ids with real browser user-agents. It pushed Turso into 429 rate-limiting and produced a 5xx blip. `lib/crawlGuard.ts` did nothing about it and structurally cannot: it counts per IP, and this was a few requests per IP across thousands of them. A **Challenge** rule (not Deny) is the enforcement that works on this shape of traffic, and Vercel's verified-bot bypass keeps Googlebot in. Dashboard-only, so it needs a human. |
 | Six dropped Acknowledgements names | Roger Steffens and Penny Reel among them. Waiting on Michael. (Phil Etgart is done — he was already in the contributor list, just not on the editors line.) |
-| Catalogue number changes when a matrix number does | Same root cause as the log dashes above, still unfixed for *numbers*: correcting a matrix number moves the record's key, so it draws a fresh catalogue number and the old one 404s. The log now recovers from this; the numbers do not. See the two deferred rows above. |
 | Editor login for Phil Etgart | He is credited as a contributing editor now, but has no account. Needs his email; Michael can send the invite himself from `/admin`. Unclear whether he wants one. |
 | Verdict on `/admin/matrix` | Michael has been lukewarm twice. If still noisy after the country/format/year fix, delete it rather than keep tuning. |
 

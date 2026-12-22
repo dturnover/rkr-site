@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/requireAdmin";
-import { removeFieldEdit, renameEditor, restoreDeletedRecord } from "@/lib/editor/overlay";
+import { renameEditor } from "@/lib/editor/modLog";
+import { removeFieldEdit, restoreDeletedRecord } from "@/lib/editor/overlay";
 import { listUsers, setUserDisplayName } from "@/lib/auth/users";
 import { revalidateCatalogue, touchesFacets } from "@/lib/cacheTags";
 
@@ -55,21 +56,18 @@ export async function POST(request: NextRequest) {
     const recordKey = String(form.get("record_key") ?? "");
     const field = String(form.get("field") ?? "");
     if (recordKey && field) {
-      const { revertedLive: reverted, recordId, removedValue } = await removeFieldEdit(
-        recordKey,
-        field
-      );
+      const { recordId, removedValue } = await removeFieldEdit(recordKey, field);
       // Only the one record changed, and only if it was reverted in place —
       // otherwise the live row is untouched until the next upload. This used
       // to flush the entire catalogue, every record page included.
-      if (reverted && recordId != null) {
+      if (recordId != null) {
         await revalidateCatalogue(recordId, {
           facetsChanged: touchesFacets([field]),
           previousLabelNumbers: field === "label_number" ? [removedValue] : [],
         });
       }
       return NextResponse.redirect(
-        new URL(`/admin/edits?removed=${reverted ? "reverted" : "pending"}`, request.url)
+        new URL(`/admin/edits?removed=${recordId != null ? "reverted" : "pending"}`, request.url)
       );
     }
   }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
+import { isAdmin } from "@/lib/auth/requireAdmin";
 import { getClient } from "@/lib/db/client";
 import { CSV_FIELDS, type FieldRow } from "@/lib/import/importCsv";
 import { writeRowsToXlsx } from "@/lib/import/exportFormat";
@@ -36,7 +36,7 @@ async function* liveRows(): AsyncGenerator<FieldRow> {
 }
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

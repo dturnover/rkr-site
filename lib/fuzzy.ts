@@ -13,7 +13,7 @@
 
 /** Lowercase, accents stripped, punctuation to spaces, runs collapsed:
  * "U-Roy" and "u roy" compare equal, as do "Beverley's" and "Beverleys". */
-export function normalizeName(value: string): string {
+function normalizeName(value: string): string {
   return value
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -26,7 +26,7 @@ export function normalizeName(value: string): string {
 /** The string's three-letter pieces, padded so the first and last letters
  * count as much as the middle ones — a typo in the first letter should cost
  * about what a typo anywhere else does. */
-export function trigrams(normalized: string): Set<string> {
+function trigrams(normalized: string): Set<string> {
   const padded = `  ${normalized} `;
   const out = new Set<string>();
   for (let i = 0; i + 3 <= padded.length; i++) out.add(padded.slice(i, i + 3));
@@ -34,7 +34,7 @@ export function trigrams(normalized: string): Set<string> {
 }
 
 /** 0 (nothing in common) to 1 (identical trigram sets). */
-export function dice(a: Set<string>, b: Set<string>): number {
+function dice(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let shared = 0;
   const [small, large] = a.size <= b.size ? [a, b] : [b, a];

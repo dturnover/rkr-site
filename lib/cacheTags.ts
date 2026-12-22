@@ -36,7 +36,7 @@ export const FACET_TAG = "catalogue-facets";
  * lib/facetConfig.ts (each facet's displayColumn; its *_norm column is derived
  * from the same field). A save that changes none of these cannot change a
  * browse index. Keep in step with FACETS if a facet is ever added. */
-export const FACET_FIELDS: ReadonlySet<string> = new Set([
+const FACET_FIELDS: ReadonlySet<string> = new Set([
   "artist",
   "country",
   "year",

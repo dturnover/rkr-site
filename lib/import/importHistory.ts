@@ -1,4 +1,5 @@
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { LIVE_TABLE } from "@/lib/db/ddl";
 import { CSV_FIELDS, contentHashOf, type FieldRow } from "./importCsv";
 
@@ -19,30 +20,21 @@ const KEEP = 10;
 // change never balloons memory or a single stored row.
 export const HISTORY_ROW_CAP = 25000;
 
-let ensured: Promise<void> | null = null;
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS import_history (
-          id             INTEGER PRIMARY KEY AUTOINCREMENT,
-          created_at     TEXT NOT NULL,
-          inserted_count INTEGER NOT NULL,
-          deleted_count  INTEGER NOT NULL,
-          result_count   INTEGER NOT NULL,
-          previous_count INTEGER NOT NULL,
-          truncated      INTEGER NOT NULL DEFAULT 0,
-          payload        TEXT
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS import_history (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at     TEXT NOT NULL,
+      inserted_count INTEGER NOT NULL,
+      deleted_count  INTEGER NOT NULL,
+      result_count   INTEGER NOT NULL,
+      previous_count INTEGER NOT NULL,
+      truncated      INTEGER NOT NULL DEFAULT 0,
+      payload        TEXT
+    )
+  `);
+});
 
 export interface ImportHistoryEntry {
   id: number;

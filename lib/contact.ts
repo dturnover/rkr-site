@@ -1,4 +1,5 @@
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 import { sendEmail, escapeHtml } from "@/lib/email/send";
 
 // Contact-form handling. Messages are ALWAYS written to the database first and
@@ -16,28 +17,19 @@ const MAX_NAME = 120;
 const MAX_MESSAGE = 5000;
 const MIN_MESSAGE = 10;
 
-let ensured: Promise<void> | null = null;
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS contact_messages (
-          id         INTEGER PRIMARY KEY AUTOINCREMENT,
-          name       TEXT NOT NULL,
-          email      TEXT NOT NULL,
-          message    TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          emailed    INTEGER NOT NULL DEFAULT 0
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT NOT NULL,
+      email      TEXT NOT NULL,
+      message    TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      emailed    INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+});
 
 export interface ContactMessage {
   id: number;
@@ -62,7 +54,6 @@ const EMAIL_RE = /^[^\s@,;:<>"'\\()[\]]+@[^\s@,;:<>"'\\()[\]]+\.[^\s@,;:<>"'\\()
 // Strips control characters (notably CR/LF) from anything interpolated into an
 // email header such as the subject line.
 function headerSafe(s: string): string {
-  // eslint-disable-next-line no-control-regex
   return s.replace(/[\u0000-\u001F\u007F]/g, " ").trim();
 }
 

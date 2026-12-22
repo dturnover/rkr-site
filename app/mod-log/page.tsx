@@ -4,7 +4,7 @@ import { formatRecordNumber } from "@/lib/recordNumbers";
 import { redirect } from "next/navigation";
 import Pagination from "@/components/Pagination";
 import { getSession } from "@/lib/auth/requireAdmin";
-import { getGlobalLog, parseLogFilter, type GlobalLogEntry, type LogFilter } from "@/lib/editor/overlay";
+import { getGlobalLog, parseLogFilter, type GlobalLogEntry, type LogFilter } from "@/lib/editor/modLog";
 import { parsePage } from "@/lib/queries/shared";
 import { toURLSearchParams, first, type RawSearchParams } from "@/lib/searchParamsUtil";
 import LocalTime from "@/components/LocalTime";

@@ -4,12 +4,12 @@ import { RECORD_PAGES_TAG, recordTag } from "@/lib/cacheTags";
 
 export interface RecordDetail {
   id: number;
-  // The content-derived identity (lib/editor/overlay.ts computeRecordKey), as
+  // The content-derived identity (lib/recordKey.ts computeRecordKey), as
   // stored on the row. Needed to look up the record's permanent catalogue
   // number, which is filed against this and not against the id. Read the
   // STORED value rather than recomputing it: an editor changing artist, title
   // or matrix number would change what computeRecordKey returns, but the row
-  // stays pinned to the key the overlay filed it under (see setFieldEdit).
+  // stays pinned to the key the overlay filed it under (see applyFieldEdits).
   record_key: string | null;
   /** The permanent catalogue number (lib/recordNumbers.ts), joined in here so a
    * record view costs one query rather than two. Null when the record has no

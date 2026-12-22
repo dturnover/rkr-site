@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { clientIp } from "@/lib/http/clientIp";
 
 // Per-IP rate limit shared by BOTH search entry points (/search and
 // /advanced-search). It lives here rather than inline in one page because the
@@ -17,8 +18,8 @@ import { headers } from "next/headers";
 // especially as results are cached, so this mainly caps one source firing many
 // *distinct* queries (cache misses) in a burst. A genuine distributed flood is
 // the platform firewall's job, not this.
-export const SEARCH_RATE_LIMIT = 150; // requests
-export const SEARCH_RATE_WINDOW_MS = 60_000; // per minute
+const SEARCH_RATE_LIMIT = 150; // requests
+const SEARCH_RATE_WINDOW_MS = 60_000; // per minute
 
 // Counted IN MEMORY, per instance — not in the database.
 //
@@ -53,8 +54,7 @@ function sweep(now: number): void {
 
 /** Records one search from the caller's IP; false means "over the limit". */
 export async function allowSearch(): Promise<boolean> {
-  const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = clientIp(await headers());
   const now = Date.now();
   sweep(now);
   const w = windows.get(ip);

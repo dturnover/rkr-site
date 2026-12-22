@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { submitContact } from "@/lib/contact";
 import { allowRequest } from "@/lib/rateLimit";
+import { clientIp } from "@/lib/http/clientIp";
 import { isBodyTooLarge } from "@/lib/http/bodySizeGuard";
 
 // Public endpoint — the only unauthenticated write in the app, so it carries
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(new URL("/contact?sent=1", request.url));
   }
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = clientIp(request.headers);
   if (!(await allowRequest(`contact:${ip}`, CONTACT_RATE_LIMIT, CONTACT_RATE_WINDOW_MS))) {
     return NextResponse.redirect(new URL("/contact?sent=throttled", request.url));
   }

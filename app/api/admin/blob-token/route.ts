@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
+import { isAdmin } from "@/lib/auth/requireAdmin";
 
 // Issues short-lived client tokens for direct-to-Blob uploads (see
 // components/BlobUploadForm.tsx). Only reached in production, where
@@ -9,7 +9,7 @@ import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
 // whole route up front, so onBeforeGenerateToken itself doesn't need to
 // re-derive who's asking — anyone who got this far is already authenticated.
 export async function POST(request: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -50,15 +50,6 @@ export async function isAdmin(): Promise<boolean> {
   return (await getSession())?.role === "admin";
 }
 
-/** Editor gate — admins are also editors, so admin passes here too. */
-export async function isEditor(): Promise<boolean> {
-  const role = (await getSession())?.role;
-  return role === "admin" || role === "editor";
-}
-
-/** Back-compat alias for the pre-multi-user admin routes. */
-export const isAdminAuthenticated = isAdmin;
-
 /** Re-issue the editor display hint (see EDITOR_HINT_COOKIE_NAME) from a route
  * handler that has just verified the real session.
  *

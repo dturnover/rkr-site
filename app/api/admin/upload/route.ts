@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth/requireAdmin";
+import { isAdmin } from "@/lib/auth/requireAdmin";
 import { importAndSwap } from "@/lib/import/atomicSwap";
 import { isBodyTooLarge, UPLOAD_BODY_MAX_BYTES } from "@/lib/http/bodySizeGuard";
 import { revalidateCatalogue } from "@/lib/cacheTags";
@@ -11,7 +11,7 @@ import { revalidateCatalogue } from "@/lib/cacheTags";
 export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await isAdmin())) {
     return NextResponse.redirect(new URL("/admin?error=unauthorized", request.url));
   }
 

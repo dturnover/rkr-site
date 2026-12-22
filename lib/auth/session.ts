@@ -11,7 +11,6 @@ import crypto from "node:crypto";
 // server-side caller already imports them from this module.
 export {
   SESSION_COOKIE_NAME,
-  SESSION_MAX_AGE_SECONDS,
   SESSION_COOKIE_OPTIONS,
   EDITOR_HINT_COOKIE_NAME,
   EDITOR_HINT_COOKIE_OPTIONS,

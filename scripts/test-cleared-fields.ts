@@ -27,7 +27,8 @@ for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(DB + suffix, { force: true 
 async function main() {
   const { getClient } = await import("../lib/db/client");
   const { streamTargetRows, CSV_FIELDS } = await import("../lib/import/importCsv");
-  const { computeRecordKey, getOverlayForMerge, EDITABLE_FIELDS } = await import("../lib/editor/overlay");
+  const { getOverlayForMerge, EDITABLE_FIELDS } = await import("../lib/editor/overlay");
+  const { computeRecordKey } = await import("../lib/recordKey");
 
   let passed = 0;
   let failed = 0;

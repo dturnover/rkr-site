@@ -122,7 +122,7 @@ CREATE TABLE ${tableName} (
   origin_norm   TEXT,
   genre_norm    TEXT,
   format_norm   TEXT,
-  -- The content-derived identity from lib/editor/overlay.ts (matrix number,
+  -- The content-derived identity from lib/recordKey.ts (matrix number,
   -- else label no + artist + title), stored so the overlay tables can be
   -- joined back to the live row. Row ids are NOT stable — a full rebuild
   -- renumbers everything, and the diff importer gives a changed record a new
@@ -149,6 +149,48 @@ CREATE VIRTUAL TABLE ${fts} USING fts5(title, title_credit, artist, artist_credi
 CREATE VIRTUAL TABLE ${catalogFts} USING fts5(${CATALOG_FTS_COLUMNS.join(", ")}, tokenize='trigram');
 `;
 }
+
+/** The lower-cased twin of each browsable field. Computed in JS and written as
+ * plain values rather than as SQL GENERATED columns — see buildTableDdl for
+ * why (Turso's per-row expression cost dominated a full import). */
+export const NORM_COLUMN = {
+  artist: "artist_norm",
+  label: "label_norm",
+  producer: "producer_norm",
+  riddim: "riddim_norm",
+  country: "country_norm",
+  song_origin: "origin_norm",
+  genre: "genre_norm",
+  format: "format_norm",
+} as const;
+
+// Source expression for each CATALOG_FTS_COLUMNS entry, evaluated against
+// the staging table in the INSERT...SELECT below. _norm columns are reused
+// as-is (already lowercased in JS); raw columns are lower()'d in SQL so the
+// whole catalog_fts table is uniformly lowercase.
+export const CATALOG_FTS_SOURCE_EXPR: Record<(typeof CATALOG_FTS_COLUMNS)[number], string> = {
+  artist: "artist_norm",
+  title: "lower(title)",
+  label: "label_norm",
+  label_number: "lower(label_number)",
+  matrix_number: "lower(matrix_number)",
+  producer: "producer_norm",
+  country: "country_norm",
+  format: "format_norm",
+  year: "lower(year)",
+  genre: "genre_norm",
+  riddim: "riddim_norm",
+  origin: "origin_norm",
+  notes: "lower(notes)",
+  // B-side fields have no _norm columns, so lower() the raw value in SQL
+  // (same treatment as title/label_number/matrix_number above).
+  b_side_artist: "lower(b_side_artist)",
+  b_side_artist_credit: "lower(b_side_artist_credit)",
+  b_side_title: "lower(b_side_title)",
+  b_side_title_credit: "lower(b_side_title_credit)",
+  b_side_matrix_number: "lower(b_side_matrix_number)",
+  b_side_label_number: "lower(b_side_label_number)",
+};
 
 // The secondary indexes, as separate statements to run AFTER the bulk load.
 // Index names get a random per-build suffix rather than being derived from

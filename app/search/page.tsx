@@ -1,8 +1,13 @@
 import ResultsTable from "@/components/ResultsTable";
 import DidYouMean from "@/components/DidYouMean";
 import { suggestForQuery } from "@/lib/queries/nameSuggestions";
-import { keywordSearch, advancedSearch, type AdvancedSearchFields } from "@/lib/queries/search";
-import { parsePage } from "@/lib/queries/shared";
+import {
+  SEARCH_FIELD_LABELS,
+  advancedSearch,
+  keywordSearch,
+  type AdvancedSearchFields,
+} from "@/lib/queries/search";
+import { parseListView } from "@/lib/queries/shared";
 import { toURLSearchParams, first, type RawSearchParams } from "@/lib/searchParamsUtil";
 import { reorderedViewMetadata } from "@/lib/reorderedView";
 import { allowSearch } from "@/lib/searchThrottle";
@@ -15,30 +20,11 @@ import {
   parseRecordNumber,
 } from "@/lib/recordNumbers";
 
-// Field-selector searches route through advancedSearch()'s single-field
-// substring LIKE, which can take up to ~100s on the current Turso database
-// (no compound/trigram index available yet) — see lib/queries/search.ts.
+// Headroom for a slow database; searches normally take well under a second.
 export const maxDuration = 300;
 
-const FIELD_LABELS: Record<keyof AdvancedSearchFields, string> = {
-  artist: "Artist",
-  artistCredit: "Artist Credit",
-  title: "Title",
-  label: "Label",
-  labelNumber: "Label No.",
-  matrixNumber: "Matrix No.",
-  producer: "Producer",
-  country: "Country",
-  format: "Format",
-  year: "Year",
-  genre: "Genre",
-  riddim: "Riddim",
-  origin: "Origin",
-  notes: "Notes",
-};
-
 function isAdvancedField(value: string): value is keyof AdvancedSearchFields {
-  return Object.prototype.hasOwnProperty.call(FIELD_LABELS, value);
+  return Object.prototype.hasOwnProperty.call(SEARCH_FIELD_LABELS, value);
 }
 
 export async function generateMetadata({
@@ -57,9 +43,7 @@ export default async function SearchPage({
   const sp = await searchParams;
   const q = first(sp.q) ?? "";
   const field = first(sp.field) ?? "keyword";
-  const sort = first(sp.sort) ?? "";
-  const dir = first(sp.dir) ?? "asc";
-  const page = parsePage(first(sp.page));
+  const { sort, dir, page } = parseListView(sp);
 
   const useField = q.trim() && isAdvancedField(field) ? field : null;
 
@@ -127,7 +111,7 @@ export default async function SearchPage({
         {q ? (
           <>
             {total.toLocaleString()} result{total === 1 ? "" : "s"} for &ldquo;{q}&rdquo;
-            {useField && <> in {FIELD_LABELS[useField]}</>}
+            {useField && <> in {SEARCH_FIELD_LABELS[useField]}</>}
           </>
         ) : (
           "Enter a search term above."
@@ -143,7 +127,6 @@ export default async function SearchPage({
           dir={dir}
           searchParams={toURLSearchParams(sp)}
           emptyMessage={`No tracks matched "${q}".`}
-          resultsHref={`/search?${toURLSearchParams(sp).toString()}`}
         />
       )}
     </div>

@@ -10,7 +10,7 @@
  *
  * Cause: computeRecordKey is derived from the record's own content, so an
  * editor correcting a matrix number (or, on a record with no matrix number, a
- * label number / artist / title) changes the record's identity. setFieldEdit
+ * label number / artist / title) changes the record's identity. applyFieldEdits
  * pins the original key on the row, which holds until the compiler makes the
  * same correction in his spreadsheet — from that upload on, the record is
  * rebuilt under its new key and every log entry filed under the old one
@@ -34,7 +34,8 @@ for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(DB + suffix, { force: true 
 async function main() {
   const { getClient } = await import("../lib/db/client");
   const { buildTableDdl, buildIndexStatements } = await import("../lib/db/ddl");
-  const { movedKeyFor, computeRecordKey, getGlobalLog } = await import("../lib/editor/overlay");
+  const { movedKeyFor, computeRecordKey } = await import("../lib/recordKey");
+  const { getGlobalLog } = await import("../lib/editor/modLog");
 
   let passed = 0;
   let failed = 0;

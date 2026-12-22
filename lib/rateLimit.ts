@@ -1,4 +1,5 @@
 import { getClient } from "@/lib/db/client";
+import { ensureOnce } from "@/lib/db/ensureOnce";
 
 // Generic fixed-window, per-key request limiter — defense-in-depth against a
 // single source hammering an expensive public endpoint (search). Modeled on the
@@ -8,26 +9,16 @@ import { getClient } from "@/lib/db/client";
 // hold across the fleet. This only stops one abusive IP; a distributed flood is
 // the platform firewall's job (Vercel Attack Challenge Mode), not this.
 
-let ensured: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!ensured) {
-    ensured = (async () => {
-      const client = await getClient();
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS request_rate_limits (
-          key          TEXT PRIMARY KEY,
-          count        INTEGER NOT NULL,
-          window_start INTEGER NOT NULL
-        )
-      `);
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
-  }
-  return ensured;
-}
+const ensureTable = ensureOnce(async () => {
+  const client = await getClient();
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS request_rate_limits (
+      key          TEXT PRIMARY KEY,
+      count        INTEGER NOT NULL,
+      window_start INTEGER NOT NULL
+    )
+  `);
+});
 
 /**
  * Records one request against `key` and returns whether it's allowed — i.e. the
