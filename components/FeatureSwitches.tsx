@@ -1,4 +1,5 @@
 import { FLAGS } from "@/lib/settings";
+import LocalTime from "@/components/LocalTime";
 
 /** The admin's own off switches.
  *
@@ -7,7 +8,14 @@ import { FLAGS } from "@/lib/settings";
  * it does, what happens when it's off, and takes one click. Nothing here needs
  * a deploy, a redeploy, or anything typed into Vercel.
  */
-export default function FeatureSwitches({ flags }: { flags: Record<string, boolean> }) {
+export default function FeatureSwitches({
+  flags,
+  changes = {},
+}: {
+  flags: Record<string, boolean>;
+  /** Who last flipped each switch and when (getFlagChanges). */
+  changes?: Record<string, { at: string; by: string | null }>;
+}) {
   const keys = Object.keys(FLAGS);
   if (keys.length === 0) return null;
 
@@ -24,6 +32,7 @@ export default function FeatureSwitches({ flags }: { flags: Record<string, boole
         {keys.map((key) => {
           const flag = FLAGS[key];
           const on = flags[key];
+          const change = changes[key];
           return (
             <li key={key} className="border-t border-paper-stain pt-4 first:border-t-0 first:pt-0">
               <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -38,6 +47,15 @@ export default function FeatureSwitches({ flags }: { flags: Record<string, boole
                       {on ? "on" : "off"}
                     </span>
                   </p>
+                  {/* A switch that's off makes a feature look broken to anyone
+                      who doesn't know it was switched off, so say who did it
+                      and when. */}
+                  {!on && change && (
+                    <p className="font-body text-sm text-error mt-1">
+                      Switched off{change.by ? ` by ${change.by}` : ""} on{" "}
+                      <LocalTime iso={change.at} />.
+                    </p>
+                  )}
                   <p className="font-body text-sm text-ink-soft mt-1">{flag.description}</p>
                   <p className="font-body text-sm text-ink-soft mt-1 italic">
                     {on ? `Switched off: ${flag.whenOff}` : flag.whenOff}

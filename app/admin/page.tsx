@@ -6,7 +6,7 @@ import { listPendingInvites } from "@/lib/auth/invites";
 import { inviteUrl, isEmailConfigured } from "@/lib/email/send";
 import { getDatabaseStatus } from "@/lib/import/atomicSwap";
 import { countNotesForEditor, countUnreviewedLog } from "@/lib/editor/overlay";
-import { FLAGS, getAllFlags } from "@/lib/settings";
+import { FLAGS, getAllFlags, getFlagChanges } from "@/lib/settings";
 import { getRecordNumberStats } from "@/lib/recordNumbers";
 import FeatureSwitches from "@/components/FeatureSwitches";
 import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
@@ -146,6 +146,7 @@ export default async function AdminPage({
   const emailReady = isEmailConfigured();
   const unreviewedCount = await countUnreviewedLog();
   const flags = await getAllFlags();
+  const flagChanges = await getFlagChanges();
   const numberStats = await getRecordNumberStats().catch(() => null);
 
   return (
@@ -243,7 +244,7 @@ export default async function AdminPage({
           <Banner tone="bad">Error: {error}</Banner>
         )}
 
-      <FeatureSwitches flags={flags} />
+      <FeatureSwitches flags={flags} changes={flagChanges} />
 
       <section className="frame-double bg-paper p-6 mb-6">
         <h2 className="font-display text-lg text-ink mb-3">Current Catalogue</h2>

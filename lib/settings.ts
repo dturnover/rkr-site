@@ -123,6 +123,27 @@ export async function getAllFlags(): Promise<Record<string, boolean>> {
   return out;
 }
 
+/** Who last changed each switch, and when — for the admin page, so a switch
+ * that's off says who turned it off. Read uncached: the admin page is
+ * per-request anyway and the table has one row per switch. Empty on error. */
+export async function getFlagChanges(): Promise<
+  Record<string, { at: string; by: string | null }>
+> {
+  try {
+    await ensureTable();
+    const client = await getClient();
+    const res = await client.execute(`SELECT key, updated_at, updated_by FROM site_settings`);
+    const out: Record<string, { at: string; by: string | null }> = {};
+    for (const r of res.rows) {
+      const rr = r as unknown as { key: string; updated_at: string; updated_by: string | null };
+      out[String(rr.key)] = { at: String(rr.updated_at), by: rr.updated_by ? String(rr.updated_by) : null };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export async function setFlag(key: string, on: boolean, who: string): Promise<void> {
   if (!FLAGS[key]) return;
   await ensureTable();
