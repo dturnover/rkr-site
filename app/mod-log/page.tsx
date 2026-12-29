@@ -38,7 +38,12 @@ const EDITOR_FILTERS: { key: LogFilter; label: string }[] = [
 ];
 
 function ChangeCell({ e }: { e: GlobalLogEntry }) {
-  if (e.action === "new") return <span className="text-rasta-green">Created record</span>;
+  if (e.action === "new")
+    return (
+      <span className="text-rasta-green">
+        Created record{!e.live_record_label && e.new_value ? ` (${e.new_value})` : ""}
+      </span>
+    );
   if (e.action === "deleted")
     return (
       <span className="text-error">Deleted record{e.old_value ? ` (${e.old_value})` : ""}</span>
@@ -191,6 +196,9 @@ export default async function ModLogPage({
                         <LocalTime iso={e.created_at} />
                       </td>
                       <td className="px-3 py-2 align-top font-body break-words">
+                        {e.live_record_label && (
+                          <p className="text-ink font-semibold">{e.live_record_label}</p>
+                        )}
                         <ChangeCell e={e} />
 
                         {e.note && (
@@ -245,20 +253,22 @@ export default async function ModLogPage({
                         {e.editor_name}
                       </td>
                       <td className="px-3 py-2 align-top whitespace-nowrap">
-                        {recordNumber != null ? (
+                        {/* The signed-in view, by row id: it is built fresh on
+                            every visit, so unlike the public page it can't
+                            show an old copy or an old "Not Found", and it has
+                            the record's history on it. */}
+                        {recordId != null ? (
                           <Link
-                            href={`/records/${formatRecordNumber(recordNumber)}`}
-                            className="text-link hover:text-rasta-red font-catalog"
+                            href={`/records/${recordId}/edit`}
+                            prefetch={false}
+                            className={`text-link hover:text-rasta-red ${recordNumber != null ? "font-catalog" : ""}`}
+                            title={
+                              recordNumber != null
+                                ? undefined
+                                : "This record has no catalogue number yet — assign them from the admin page."
+                            }
                           >
-                            {formatRecordNumber(recordNumber)}
-                          </Link>
-                        ) : recordId != null ? (
-                          <Link
-                            href={`/records/${recordId}`}
-                            className="text-link hover:text-rasta-red"
-                            title="This record has no catalogue number yet — assign them from the admin page."
-                          >
-                            #{recordId}
+                            {recordNumber != null ? formatRecordNumber(recordNumber) : `#${recordId}`}
                           </Link>
                         ) : (
                           <span

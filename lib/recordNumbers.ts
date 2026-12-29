@@ -245,7 +245,14 @@ export function getRecordIdByNumberUncached(n: number): Promise<number | null> {
 
 function cachedIdByNumber(n: number): Promise<number | null> {
   return unstable_cache(
-    () => lookupIdByNumber(n),
+    async () => {
+      const id = await lookupIdByNumber(n);
+      // Declines to cache "no such number": the next record added takes the
+      // next number, and a remembered miss would hide it. getRecordIdByNumber
+      // turns this back into null.
+      if (id == null) throw new Error("no such catalogue number");
+      return id;
+    },
     // v3: the Dec 13 upload's flush was lost (see import-from-blob), leaving
     // v2 entries pointing at row ids that import replaced. Bumping the
     // version discards them on deploy instead of waiting out the week.

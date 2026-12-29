@@ -40,7 +40,7 @@ export const FLAGS: Record<
     description:
       "Shows a permanent RKR number on each entry, so a reader can quote one entry precisely. /records/RKR-000123 also opens that entry.",
     whenOff:
-      "Entries show no catalogue number and an RKR-000123 address stops resolving. Numbers already handed out are kept, not discarded, so turning this back on restores the same numbers.",
+      "Readers see no catalogue number on entries. Signed-in editors still do, and RKR-000123 links and searches keep working. Numbers already handed out are kept, so turning this back on restores the same numbers.",
     default: true,
   },
   [FLAG_BSIDE_ENTRY_LINK]: {

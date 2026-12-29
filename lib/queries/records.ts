@@ -97,12 +97,27 @@ async function getRecordByIdUncached(id: number): Promise<RecordDetail | null> {
  * A week, to match the record page: Next serves the SHORTEST revalidate of a
  * page and every cache its render touches. Writes flush it by tag, so
  * freshness never depended on the window. */
-export function getRecordById(id: number): Promise<RecordDetail | null> {
-  return unstable_cache(() => getRecordByIdUncached(id), ["record-by-id-v5", String(id)], {
-    tags: [RECORD_PAGES_TAG, recordTag(id)],
-    revalidate: 604_800,
-  })();
+export async function getRecordById(id: number): Promise<RecordDetail | null> {
+  // "No such record" is never cached. A new record takes the next id up, which
+  // a crawler may already have tried, and a remembered miss would hide it.
+  // Throwing is how a cached function declines to store its result.
+  try {
+    return await unstable_cache(
+      async () => {
+        const record = await getRecordByIdUncached(id);
+        if (!record) throw new NoSuchRecord();
+        return record;
+      },
+      ["record-by-id-v5", String(id)],
+      { tags: [RECORD_PAGES_TAG, recordTag(id)], revalidate: 604_800 }
+    )();
+  } catch (err) {
+    if (err instanceof NoSuchRecord) return null;
+    throw err;
+  }
 }
+
+class NoSuchRecord extends Error {}
 
 export function hasBSide(r: RecordDetail): boolean {
   return !!(

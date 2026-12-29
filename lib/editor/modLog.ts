@@ -53,6 +53,9 @@ export interface GlobalLogEntry extends LogEntry {
    * showing instead of the row id. Null where the record has no number yet —
    * the caller falls back to the id rather than showing nothing. */
   live_record_number: number | null;
+  /** "Artist – Title" as the record reads now, so the log says which record
+   * was changed or added without opening it. Null once it's gone. */
+  live_record_label: string | null;
 }
 
 /** Which slice of the log to show. The compiler works through it in review
@@ -94,11 +97,13 @@ export async function getGlobalLog(
   });
   const rows = res.rows as unknown as (GlobalLogEntry & { record_key: string | null })[];
   const live = await resolveLiveRecordIds(rows);
-  const numbers = await getNumbersForRecordIds(live.filter((n): n is number => n != null));
+  const liveIds = [...new Set(live.filter((n): n is number => n != null))];
+  const [numbers, labels] = await Promise.all([getNumbersForRecordIds(liveIds), labelsFor(liveIds)]);
   const entries = rows.map((r, i) => ({
     ...r,
     live_record_id: live[i],
     live_record_number: live[i] == null ? null : (numbers.get(live[i]) ?? null),
+    live_record_label: live[i] == null ? null : (labels.get(live[i]) ?? null),
   }));
 
   return {
@@ -106,6 +111,17 @@ export async function getGlobalLog(
     total: Number(totalRes.rows[0]?.c ?? 0),
     unreviewed: Number(unreviewedRes.rows[0]?.c ?? 0),
   };
+}
+
+async function labelsFor(ids: number[]): Promise<Map<number, string>> {
+  if (ids.length === 0) return new Map();
+  const res = await (await getClient()).execute({
+    sql: `SELECT id, artist, title FROM records WHERE id IN (${ids.map(() => "?").join(", ")})`,
+    args: ids,
+  });
+  return new Map(
+    res.rows.map((r) => [Number(r.id), [r.artist, r.title].filter(Boolean).join(" – ")] as const)
+  );
 }
 
 /** Finds where each log entry's record lives now, for one page of entries.

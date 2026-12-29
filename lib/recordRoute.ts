@@ -5,7 +5,6 @@ import {
   parseRecordNumber,
 } from "@/lib/recordNumbers";
 import { getRecordById } from "@/lib/queries/records";
-import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 
 // A record is reachable by two different names in this one URL segment:
 //
@@ -25,10 +24,10 @@ import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 async function resolveRecordId(segment: string): Promise<number | null> {
   const catalogueNumber = parseRecordNumber(segment);
   if (catalogueNumber != null) {
-    // Gated with the display: if the compiler switches catalogue numbers off,
-    // the addresses they created stop resolving too, rather than lingering as
-    // the one part of a disabled feature still answering.
-    if (!(await isEnabled(FLAG_RECORD_NUMBERS))) return null;
+    // NOT gated on the "Catalogue numbers" switch, which only hides the number
+    // from readers. It used to be, so with the switch off every number in the
+    // modification log, and every search for one, was a dead end: the compiler
+    // couldn't open a record an editor had just added.
     return await getRecordIdByNumber(catalogueNumber);
   }
   // Only the exact form the site itself links to. parseInt read "0123",
@@ -60,7 +59,7 @@ export async function resolveRecord(
   if (id != null && record) return { id, record };
 
   const n = parseRecordNumber(segment);
-  if (n == null || !(await isEnabled(FLAG_RECORD_NUMBERS))) return null;
+  if (n == null) return null;
   const fresh = await getRecordIdByNumberUncached(n).catch(() => null);
   if (fresh == null || fresh === id) return null;
   const freshRecord = await getRecordById(fresh);

@@ -11,7 +11,6 @@ import { deriveReleaseBase, findStubMismatches, getReleaseSiblings } from "@/lib
 import { findBSideEntry } from "@/lib/queries/bSideEntry";
 import { resolveRecord } from "@/lib/recordRoute";
 import { first, type RawSearchParams } from "@/lib/searchParamsUtil";
-import { FLAG_RECORD_NUMBERS, isEnabled } from "@/lib/settings";
 
 // Editing lives on its own route so the PUBLIC record page can be cached.
 //
@@ -59,10 +58,6 @@ export default async function EditRecordPage({
     format: record.format,
     year: record.year,
   });
-
-  const catalogueNumber = (await isEnabled(FLAG_RECORD_NUMBERS))
-    ? (record.catalogue_number ?? null)
-    : null;
 
   // The B side's own entry, when it has one — shortens "I need to fix the year
   // on this flip side", which the six B-side columns have no field for.
@@ -119,7 +114,7 @@ export default async function EditRecordPage({
         </div>
       )}
 
-      <TrackDetailCard record={record} catalogueNumber={catalogueNumber} />
+      <TrackDetailCard record={record} catalogueNumber={record.catalogue_number ?? null} />
 
       <ReleaseTracks
         record={record}
